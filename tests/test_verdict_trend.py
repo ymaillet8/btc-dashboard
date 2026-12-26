@@ -32,6 +32,9 @@ class TestVerdictTrend(unittest.TestCase):
         }
         html = ud.build_verdict_trend_html(cache)
         self.assertIn('id="verdict-full-scroll"', html)
+        self.assertIn('class="verdict-full-yaxis"', html)
+        self.assertIn(">100%</text>", html)
+        self.assertIn(">0%</text>", html)
         with open(os.path.join(ROOT, "dashboard_template.html"), encoding="utf-8") as f:
             template = f.read()
         self.assertIn("overflow-x:auto", template)
@@ -41,7 +44,8 @@ class TestVerdictTrend(unittest.TestCase):
         self.assertIn("Start · 1 Jun 2026", html)
         self.assertIn("Latest · 15 Jul 2026", html)
         self.assertIn("Jump by month", html)
-        self.assertIn("Previous Month", html)
+        self.assertIn("◀ Prev", html)
+        self.assertIn("Next ▶", html)
         self.assertIn('id="verdict-panel-0"', html)
         self.assertIn('id="verdict-panel-1"', html)
         self.assertIn("verdictTrendNav", html)
@@ -59,7 +63,8 @@ class TestVerdictTrend(unittest.TestCase):
         self.assertIn(f"Start · {start}", html)
         self.assertIn(f"Latest · {end}", html)
         self.assertIn("verdict-full-scroll", html)
-        self.assertGreaterEqual(html.count("<svg"), 2)
+        self.assertGreaterEqual(html.count("<svg"), 3)
+        self.assertIn('class="verdict-full-yaxis"', html)
 
 
 if __name__ == "__main__":

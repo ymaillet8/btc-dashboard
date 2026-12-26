@@ -3033,7 +3033,9 @@ def _verdict_trend_full_svg(rows):
     A missing reading still breaks the line rather than interpolating."""
     n = len(rows)
     px_per_day = 9
-    left, right, top, bottom = 52, 28, 22, 52
+    # Y-axis labels live in a separate sticky SVG, so the scrolling plot
+    # only needs a small left pad. Gridlines stay on this SVG.
+    left, right, top, bottom = 10, 28, 22, 52
     plot_w = max(680, max(n - 1, 1) * px_per_day)
     width, height = left + plot_w + right, 348
     plot_h = height - top - bottom
@@ -3055,8 +3057,6 @@ def _verdict_trend_full_svg(rows):
         gy = y_of(pct)
         svg.append(f'<line x1="{left}" y1="{gy:.1f}" x2="{width - right}" y2="{gy:.1f}" '
                     f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
-        svg.append(f'<text x="{left - 8}" y="{gy + 4:.1f}" text-anchor="end" font-size="11" '
-                    f'fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
 
     # Month boundaries + first-of-month labels, plus explicit start/end dates.
     labeled = set()
@@ -3110,6 +3110,24 @@ def _verdict_trend_full_svg(rows):
     return "".join(svg)
 
 
+def _verdict_trend_yaxis_svg(height=348, top=22, bottom=52):
+    """Fixed 0-100% labels that stay visible while the full-history plot
+    scrolls. Heights match _verdict_trend_full_svg()."""
+    width = 44
+    plot_h = height - top - bottom
+
+    def y_of(pct):
+        return top + (100 - pct) / 100 * plot_h
+
+    svg = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" aria-hidden="true">']
+    for pct in (0, 25, 50, 75, 100):
+        gy = y_of(pct)
+        svg.append(f'<text x="{width - 6}" y="{gy + 4:.1f}" text-anchor="end" font-size="11" '
+                    f'fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
+    svg.append("</svg>")
+    return "".join(svg)
+
+
 def build_verdict_trend_html(cache):
     """Renders the full-history continuous chart, then the monthly
     click-through panels as a quick-jump. Defaults the monthly view to
@@ -3148,6 +3166,7 @@ def build_verdict_trend_html(cache):
     start_label = _format_chart_date(rows[0][0])
     end_label = _format_chart_date(rows[-1][0])
     full_svg = _verdict_trend_full_svg(rows)
+    yaxis_svg = _verdict_trend_yaxis_svg()
 
     return f'''<div class="verdict-trend">
       <div class="verdict-full">
@@ -3159,17 +3178,20 @@ def build_verdict_trend_html(cache):
           <div class="verdict-full-range">{start_label} → {end_label} · {len(rows)} days</div>
         </div>
         <p class="verdict-full-hint">Scroll sideways to move from the latest reading back to {start_label}. Month markers sit on the first of each month.</p>
-        <div class="verdict-full-scroll" id="verdict-full-scroll" tabindex="0" role="region" aria-label="Scrollable full verdict history from {start_label} to {end_label}">
-          {full_svg}
+        <div class="verdict-full-chart">
+          <div class="verdict-full-yaxis">{yaxis_svg}</div>
+          <div class="verdict-full-scroll" id="verdict-full-scroll" tabindex="0" role="region" aria-label="Scrollable full verdict history from {start_label} to {end_label}">
+            {full_svg}
+          </div>
         </div>
         <div class="verdict-legend">{legend}</div>
       </div>
       <div class="verdict-month-jump">
         <div class="verdict-month-jump-label">Jump by month</div>
         <div class="verdict-nav">
-          <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Previous Month</button>
+          <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Prev</button>
           <span class="verdict-month-label" id="verdict-month-label">{initial_label}</span>
-          <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next Month ▶</button>
+          <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next ▶</button>
         </div>
         <div class="verdict-panels">{"".join(panels)}</div>
         <div class="verdict-legend">{legend}</div>
