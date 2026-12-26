@@ -279,7 +279,13 @@ class TestEndToEnd(unittest.TestCase):
         with open(os.path.join(ROOT, "last_known_good.json"), encoding="utf-8") as f:
             cls.seed = json.load(f)
         cls.ok = run_main("ok")
-        cls.failures = {m: run_main(m) for m in ("429", "timeout", "badjson", "stale", "missing", "short")}
+        # Failure-without-cache cases must not inherit the live CM arrays that
+        # have accumulated since this test was written; otherwise a failed
+        # fetch correctly shows STALE from cache instead of NO READING TODAY.
+        seed_without_cm = {k: v for k, v in cls.seed.items()
+                           if k not in ("MVRV_Z_CM", "PUELL_CM", "REALIZED_PRICE_CM")
+                           and not k.startswith(("MVRV_Z_CM", "PUELL_CM", "REALIZED_PRICE_CM"))}
+        cls.failures = {m: run_main(m, seed_cache=seed_without_cm) for m in ("429", "timeout", "badjson", "stale", "missing", "short")}
         # a second run on the cache produced by the good run, with Coin Metrics down -> STALE
         cls.stale_after_ok = run_main("429", seed_cache=cls.ok[1])
 
