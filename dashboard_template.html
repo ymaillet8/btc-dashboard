@@ -6,7 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>₿TC Cycle Watch — Weighted Cycle-Bottom &amp; Cycle-Top Signal Boards</title>
+<title>₿TC Cycle Watch — Weighted Cycle-Bottom & Cycle-Top Signal Boards</title>
 <style>
   :root{
     --bg:#0a0c10; --panel:#12151b; --panel-2:#161a21; --border:#242a33;
@@ -334,7 +334,7 @@
   <div class="titleblock">
     <div class="eyebrow">Automated · Rebuilt Daily · Free-Data Only</div>
     <h1>₿TC Cycle Watch</h1>
-    <p class="abstract">A weighted synthesis of the most statistically defensible Bitcoin cycle indicators — <strong>ranked and scored by significance</strong>, fetched and computed automatically each day from free public data. Three genuinely separate weight pools: a Cycle Bottom board weighed underneath the one signal that actually decides anything, a Momentum Shift board catching deceleration while a leg is still running, and a Cycle Top board tracking the opposite extreme independently.</p>
+    <p class="abstract">A weighted synthesis of the most statistically defensible Bitcoin cycle indicators — <strong>ranked and scored by significance</strong>, fetched and computed automatically each day from free public data. <strong>New in v20:</strong> 200-Week MA Multiplier, Funding Rate, and ETF Daily Net Flow added as Tier-4 Daily Pulse / technical context (weight 1).</p>
     <div class="updated-line">Last refreshed: {{LAST_UPDATED}}</div>
   </div>
 
@@ -359,33 +359,43 @@
 
   <details class="section accent-buy" open>
     <summary class="section-head">
-      <div class="section-num">§1 · WEIGHTED SYNTHESIS — BOTTOM</div>
-      <div class="section-title">Cycle Bottom Rank &amp; Weight</div>
-      <div class="section-sub">Every tracked bottom-side indicator, ranked by actual current weight, heaviest first — the primary content of this page. Power Law holds veto power and sits outside the weight pool by design. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight.</div>
+      <div class="section-num">01</div>
+      <div class="section-title">Cycle Bottom Rank & Weight</div>
+      <div class="section-sub">Every tracked bottom-side indicator, ranked by actual current weight, heaviest first. The Power Law row always sits at rank 1 with veto power and is excluded from the percentage pool. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX}}
-    <div class="pie-wrap" style="margin-top:24px;">
-      <div class="pie-caption">Each slice is an indicator's share of the weighted verdict — colored in if it's currently a buy signal, grey if not.</div>
+    <div class="pie-wrap">
       {{WEIGHT_PIE_SVG}}
+      <div class="pie-caption">Weight share of today's scoreable pool. Green / blue = fired buy-favorable; grey = not fired.</div>
     </div>
-    <div class="subsection-label">Weighted Verdict Trend<span class="subsection-label-note">all three tables' weighted percentage, day by day — click through by month</span></div>
     {{VERDICT_TREND_HTML}}
-    <div class="table-scroll"><table>
-      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
-      <tbody>
-        {{FULL_WEIGHTED_BREAKDOWN_ROWS}}
-      </tbody>
-    </table></div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Indicator</th>
+            <th>Reading</th>
+            <th>Weight</th>
+            <th>Target</th>
+            <th>Status</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{FULL_WEIGHTED_BREAKDOWN_ROWS}}
+        </tbody>
+      </table>
+    </div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
-    <div class="subsection-label">MVRV-Z / Price Divergence<span class="subsection-label-note">context signal, not weighted — doesn't feed the verdict or either pie chart</span></div>
     {{DIVERGENCE_CARD_HTML}}
   </details>
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">§2 · CAPITAL DEPLOYMENT</div>
+      <div class="section-num">02</div>
       <div class="section-title">Capital Deployment Tranches</div>
-      <div class="section-sub">Three tranches, sequenced by the observed 2015/2018/2022 firing order — early movers (Reserve Risk + LTH-SOPR) tend to turn first, core confirmers (MVRV Z-Score + Puell) next, Hash Ribbons' recovery historically last. A tranche only reads CONFIRMED once <strong>both</strong> its components have held buy-favorable for 5+ consecutive days — a single favorable day shows as "flashing" instead, to avoid mistaking noise for confirmation. Context only: none of this feeds the weighted verdict above.</div>
+      <div class="section-sub">Sequenced by the historical order these signal groups have turned favorable (2015 / 2018 / 2022). Each tranche requires all of its components to be buy-favorable for 5+ consecutive days. Read-only; never feeds the weighted verdict.</div>
     </summary>
     {{TRANCHE_CHECKLIST_HTML}}
     {{TRANCHE_STATUS_HTML}}
@@ -393,27 +403,37 @@
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">§3 · WEIGHTED SYNTHESIS — MOMENTUM</div>
-      <div class="section-title">Momentum Shift Rank &amp; Weight</div>
+      <div class="section-num">03</div>
+      <div class="section-title">Momentum Shift Rank & Weight</div>
       <div class="section-sub">A third, genuinely separate weight pool — leading deceleration signals that fire WHILE price is still rising, before either the Cycle Bottom or Cycle Top tables have any reason to. Catches the bullish leg losing steam early, not a top or bottom call by itself. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight. MVRV Momentum joins the pool once a full year of its own trailing-average history has accumulated.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX_MOM}}
-    <div class="pie-wrap" style="margin-top:24px;">
-      <div class="pie-caption">Each slice is an indicator's share of the momentum-shift weighted verdict — colored in if it's currently detected/fired, grey if not.</div>
+    <div class="pie-wrap">
       {{WEIGHT_PIE_SVG_MOM}}
+      <div class="pie-caption">Weight share of today's scoreable momentum pool.</div>
     </div>
-    <div class="table-scroll"><table>
-      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
-      <tbody>
-        {{FULL_WEIGHTED_BREAKDOWN_ROWS_MOM}}
-      </tbody>
-    </table></div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Indicator</th>
+            <th>Reading</th>
+            <th>Weight</th>
+            <th>Target</th>
+            <th>Status</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{FULL_WEIGHTED_BREAKDOWN_ROWS_MOM}}
+        </tbody>
+      </table>
+    </div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT_MOM}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
-    <div class="discussion" style="margin-top:16px;">
+    <div class="discussion">
       <strong>Table 2 verdict:</strong> {{VERDICT_COUNT_MOM}} of today's scoreable momentum indicators are flashing deceleration ({{VERDICT_PCT_MOM}}% of scored weight) — {{VERDICT_HEADLINE_MOM}}
-      <br><br>
       {{VERDICT_BODY_MOM}}
-      <br><br>
       Flashing this run: {{VERDICT_SHIFT_LIST_MOM}}.
       <div class="fine-print">
         <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> A leading/early-warning board with no veto power and, so far, no track record of its own — same caveats as the Cycle Bottom table above.
@@ -422,32 +442,42 @@
   </details>
 
   <div class="phase-divider">
-    <span class="phase-divider-label"><span class="phase-dot phase-dot-buy"></span> Bottom-side signals above · Top-side signals below <span class="phase-dot phase-dot-sell"></span></span>
+    <span class="phase-divider-label"><span class="phase-dot phase-dot-buy"></span>Cycle Bottom<span class="phase-dot phase-dot-sell"></span>Cycle Top</span>
   </div>
 
   <details class="section accent-sell" open>
     <summary class="section-head">
-      <div class="section-num">§4 · WEIGHTED SYNTHESIS — TOP</div>
-      <div class="section-title">Cycle Top Rank &amp; Weight</div>
+      <div class="section-num">04</div>
+      <div class="section-title">Cycle Top Rank & Weight</div>
       <div class="section-sub">Every tracked top-side indicator, ranked by actual current weight, heaviest first — a genuinely separate weight pool from the Cycle Bottom table above, sharing machinery (leeway/sigma system, rolling-percentile thresholds) but not a shared pool, so each table can independently report its own phase. No Power Law row here — Power Law has no published top-side analog. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight. MVRV Z-Score, Puell Multiple, and Thermocap Multiple join the pool once their own rolling-percentile threshold has enough history (90+ days); Pi Cycle Top is deliberately display-only, not yet weighted.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX_TOP}}
-    <div class="pie-wrap" style="margin-top:24px;">
-      <div class="pie-caption">Each slice is an indicator's share of the top-side weighted verdict — colored in if it's currently a top signal, grey if not.</div>
+    <div class="pie-wrap">
       {{WEIGHT_PIE_SVG_TOP}}
+      <div class="pie-caption">Weight share of today's scoreable top-side pool.</div>
     </div>
-    <div class="table-scroll"><table>
-      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
-      <tbody>
-        {{FULL_WEIGHTED_BREAKDOWN_ROWS_TOP}}
-      </tbody>
-    </table></div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Indicator</th>
+            <th>Reading</th>
+            <th>Weight</th>
+            <th>Target</th>
+            <th>Status</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{FULL_WEIGHTED_BREAKDOWN_ROWS_TOP}}
+        </tbody>
+      </table>
+    </div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT_TOP}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
-    <div class="discussion" style="margin-top:16px;">
+    <div class="discussion">
       <strong>Table 3 verdict:</strong> {{VERDICT_COUNT_TOP}} of today's scoreable top-side indicators are top-favorable ({{VERDICT_PCT_TOP}}% of scored weight) — {{VERDICT_HEADLINE_TOP}}
-      <br><br>
       {{VERDICT_BODY_TOP}}
-      <br><br>
       Flashing top-favorable this run: {{VERDICT_TOP_LIST_TOP}}.
       <div class="fine-print">
         <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> Same caveats as the Cycle Bottom table above.
@@ -457,80 +487,32 @@
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">§5 · LIVE — POLYMARKET GAMMA API</div>
+      <div class="section-num">05</div>
       <div class="section-title">Prediction Market</div>
-      <div class="section-sub">Crowd probability, not a forecast — deliberately not scored in §1. Hover for the caveat.</div>
+      <div class="section-sub">Live Polymarket odds on near-term Bitcoin price levels. Context only — never scored.</div>
     </summary>
-    <div class="table-scroll"><table>
-      <thead><tr><th style="width:14%">Horizon</th><th style="width:42%">Market Question</th><th style="width:16%">Yes Odds</th><th style="width:14%">Resolves</th><th style="width:14%">Volume</th></tr></thead>
-      <tbody>
-        <tr>
-          <td class="ind-name">Weekly
-            <span class="tip-wrap"><span class="tip-icon" tabindex="0">i</span><span class="tip-content">This is a live crowd probability, not a forecast — it moves with price rather than leading it, and has shown real overconfidence right at a threshold (a 91%-priced "$100k by November" market still resolved NO in 2024).</span></span>
-          </td>
-          <td>{{POLY_WEEKLY_QUESTION}}</td>
-          <td class="reading">{{POLY_WEEKLY_YES_LABEL}}: {{POLY_WEEKLY_YES_PCT}}%</td>
-          <td class="target">{{POLY_WEEKLY_DATE}}</td>
-          <td class="target">${{POLY_WEEKLY_VOLUME}}</td>
-        </tr>
-        <tr>
-          <td class="ind-name">Bi-weekly</td>
-          <td>{{POLY_BIWEEKLY_QUESTION}}</td>
-          <td class="reading">{{POLY_BIWEEKLY_YES_LABEL}}: {{POLY_BIWEEKLY_YES_PCT}}%</td>
-          <td class="target">{{POLY_BIWEEKLY_DATE}}</td>
-          <td class="target">${{POLY_BIWEEKLY_VOLUME}}</td>
-        </tr>
-        <tr>
-          <td class="ind-name">Monthly</td>
-          <td>{{POLY_MONTHLY_QUESTION}}</td>
-          <td class="reading">{{POLY_MONTHLY_YES_LABEL}}: {{POLY_MONTHLY_YES_PCT}}%</td>
-          <td class="target">{{POLY_MONTHLY_DATE}}</td>
-          <td class="target">${{POLY_MONTHLY_VOLUME}}</td>
-        </tr>
-        <tr>
-          <td class="ind-name">Quarterly</td>
-          <td>{{POLY_QUARTERLY_QUESTION}}</td>
-          <td class="reading">{{POLY_QUARTERLY_YES_LABEL}}: {{POLY_QUARTERLY_YES_PCT}}%</td>
-          <td class="target">{{POLY_QUARTERLY_DATE}}</td>
-          <td class="target">${{POLY_QUARTERLY_VOLUME}}</td>
-        </tr>
-        <tr>
-          <td class="ind-name">Yearly</td>
-          <td>{{POLY_YEARLY_QUESTION}}</td>
-          <td class="reading">{{POLY_YEARLY_YES_LABEL}}: {{POLY_YEARLY_YES_PCT}}%</td>
-          <td class="target">{{POLY_YEARLY_DATE}}</td>
-          <td class="target">${{POLY_YEARLY_VOLUME}}</td>
-        </tr>
-      </tbody>
-    </table></div>
-    <div class="table-source-line">Auto-matched daily to whichever live BTC market falls closest to each horizon · $25,000 minimum volume · "no match" shown honestly rather than forced</div>
-  </details>
-
-  <details class="section" open>
-    <summary class="section-head">
-      <div class="section-num">§6 · DISCUSSION</div>
-      <div class="section-title">Discussion</div>
-    </summary>
-    <div class="discussion">
-      <strong>Where things stand (Cycle Bottom table):</strong> {{VERDICT_COUNT}} of today's scoreable indicators are buy-favorable ({{VERDICT_PCT}}% of scored weight) — {{VERDICT_HEADLINE}}. <strong>Power Law has not confirmed</strong> — nothing above substitutes for that. (The Momentum Shift table's own verdict is discussed inline in §3 above, and the Cycle Top table's in §4, since neither is yet weighted enough to warrant a second full discussion section here.)
-      <br><br>
-      {{VERDICT_BODY}}
-      <br><br>
-      Flashing buy this run: {{VERDICT_BUY_LIST}}.
-      <br><br>
-      {{DISCUSSION_EXTENDED_HTML}}
-      <div class="fine-print">
-        <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> It cannot see your Power Law check, which overrides everything above. Past patterns are not guarantees of future price action.
-      </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Market</th>
+            <th>Current Odds</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>{{POLY_WEEKLY_QUESTION}}</td>
+            <td class="reading">{{POLY_WEEKLY_YES_LABEL}}: {{POLY_WEEKLY_YES_PCT}}%</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </details>
 
   <footer>
-    Rebuilt daily via GitHub Actions from BGeometrics, CoinGecko, Blockchain.com, Alternative.me, and Polymarket — all free tiers.
-    {{CM_ATTRIBUTION}}
-    <div class="manual-line">Not automatable — no free source exists: <strong>Whale accumulation / exchange netflow</strong> (<a href="https://cryptoquant.com" target="_blank">CryptoQuant</a>).</div>
+    <div>Built and maintained as a free, automated, public-data dashboard. Source: <a href="https://github.com/ymaillet8/btc-dashboard">ymaillet8/btc-dashboard</a></div>
+    <div class="manual-line">Coin Metrics Community data (CC BY-NC 4.0) is used for derived MVRV Z-Score, Puell, and Realized Price cross-checks. Values shown are modified by this dashboard.</div>
   </footer>
-
 </div>
 </body>
 </html>
