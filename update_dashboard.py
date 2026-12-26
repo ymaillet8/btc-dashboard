@@ -12,7 +12,8 @@ dashboard_template.html:
      Price, Puell Multiple, Reserve Risk, Thermocap Multiple, LTH-SOPR,
      Pi Cycle Bottom, % Supply in Loss, VDD Multiplier, aSOPR.
   2. CoinGecko public API — no key, no signup. Covers: Mayer Multiple and
-     Drawdown magnitude (both computed from 200+ days of price history).
+     Drawdown magnitude (both computed from 200+ days of price history),
+     plus display-only rotation context (BTC dominance, ETH/BTC, TOTAL2).
   3. Blockchain.com charts/stats API — no key, no signup. Covers:
      Price vs. Production Cost and Miner Capitulation Index (Hash Ribbons
      proxy), and feeds into NVT Golden Cross.
@@ -800,7 +801,8 @@ CM_TOKENS = ("MVRV_Z", "PUELL", "REALIZED_PRICE")
 # scoring token -> its Coin Metrics history/cache key base (history key = f"{base}__history")
 CM_HIST_TOKENS = {"MVRV_Z": "MVRV_Z_CM", "PUELL": "PUELL_CM", "REALIZED_PRICE": "REALIZED_PRICE_CM"}
 CM_ATTRIBUTION = (
-    'Coin Metrics Community Data, licensed '
+    'Coin Metrics Community Data is the primary scoring source for MVRV Z-Score, '
+    'Puell Multiple, and Realized Price. Licensed '
     '<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank">CC BY-NC 4.0</a>'
     ' (non-commercial; source: coinmetrics.io). Values shown are derived and modified by this dashboard.'
 )
@@ -2851,8 +2853,8 @@ def build_full_weighted_breakdown_top(values, cache):
 # reads as fired at a glance); everything else (st-no/st-mid/st-watch)
 # falls back to muted grey -- deliberately not enumerated per-class,
 # since "not currently fired" should look the same regardless of why.
-PIE_COLOR_MAP = {"st-strong-buy": "#1fae63", "st-buy": "#3ddc9a", "st-near": "#6ba9fa"}
-PIE_GREY = "#3a4150"
+PIE_COLOR_MAP = {"st-strong-buy": "#5eae82", "st-buy": "#7dcea0", "st-near": "#8fb4d6"}
+PIE_GREY = "#3d4654"
 
 
 def build_weight_pie_svg(values):
@@ -2901,15 +2903,16 @@ def build_weight_pie_svg(values):
 
 
 # ---------------------------------------------------------------------------
-# Persistent weighted-verdict trend chart — one self-contained SVG line-
-# chart panel per calendar month found in cache["VERDICT_HISTORY"], wrapped
-# in a click-through Previous/Next navigator (the page's first and only use
-# of JavaScript, kept deliberately minimal: pure show/hide + button
-# disabling, no framework, no external library). New months get their own
-# panel automatically the first time an entry for that month appears in
+# Persistent weighted-verdict trend chart — a full-history continuous SVG
+# (every day from the earliest VERDICT_HISTORY entry through the latest)
+# plus one self-contained SVG line-chart panel per calendar month, wrapped
+# in a click-through Previous/Next navigator. The page's JavaScript stays
+# deliberately minimal: monthly show/hide, and scrolling the full-history
+# chart to the latest day on load. New months get their own panel
+# automatically the first time an entry for that month appears in
 # VERDICT_HISTORY — nothing here is hardcoded to June/July.
 # ---------------------------------------------------------------------------
-VERDICT_TREND_COLORS = {"cycle_bottom_pct": "#3ddc9a", "momentum_shift_pct": "#6ba9fa", "cycle_top_pct": "#ff6b6b"}
+VERDICT_TREND_COLORS = {"cycle_bottom_pct": "#7dcea0", "momentum_shift_pct": "#8fb4d6", "cycle_top_pct": "#e08a8a"}
 VERDICT_TREND_LABELS = {"cycle_bottom_pct": "Cycle Bottom", "momentum_shift_pct": "Momentum Shift", "cycle_top_pct": "Cycle Top"}
 VERDICT_TREND_SERIES = ("cycle_bottom_pct", "momentum_shift_pct", "cycle_top_pct")
 # Staggered per-series marker radius (drawn in VERDICT_TREND_SERIES order,
@@ -2923,9 +2926,12 @@ VERDICT_TREND_SERIES = ("cycle_bottom_pct", "momentum_shift_pct", "cycle_top_pct
 # larger across the board than the original flat 2.4 (a lone point in an
 # otherwise-empty month was too easy to mistake for nothing there).
 VERDICT_TREND_MARKER_RADIUS = {"cycle_bottom_pct": 5.0, "momentum_shift_pct": 3.8, "cycle_top_pct": 2.8}
-VERDICT_TREND_MARKER_STROKE = "#0a0c10"  # matches --bg -- same cutout-ring technique build_weight_pie_svg() already uses (stroke:var(--bg)) to keep adjacent/overlapping shapes visually separated
+VERDICT_TREND_MARKER_STROKE = "#10141a"  # matches --bg -- same cutout-ring technique build_weight_pie_svg() already uses (stroke:var(--bg)) to keep adjacent/overlapping shapes visually separated
+VERDICT_TREND_GRID = "#2a313c"
+VERDICT_TREND_AXIS = "#7b8696"
 _MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August",
                 "September", "October", "November", "December")
+_MONTH_SHORT = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def _verdict_trend_month_svg(year, month, day_values):
@@ -2955,17 +2961,17 @@ def _verdict_trend_month_svg(year, month, day_values):
     for pct in (0, 25, 50, 75, 100):
         gy = y_of(pct)
         svg.append(f'<line x1="{left}" y1="{gy:.1f}" x2="{width-right}" y2="{gy:.1f}" '
-                    f'stroke="#242a33" stroke-width="1"/>')
-        svg.append(f'<text x="{left-8}" y="{gy+4:.1f}" text-anchor="end" font-size="10" fill="#636e80">{pct}%</text>')
+                    f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+        svg.append(f'<text x="{left-8}" y="{gy+4:.1f}" text-anchor="end" font-size="10" fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
 
     # X-axis day ticks: day 1, every 5th day, and the last day of the month
     tick_days = sorted(set([1] + list(range(5, days_in_month, 5)) + [days_in_month]))
     for d in tick_days:
         tx = x_of(d)
         svg.append(f'<text x="{tx:.1f}" y="{height-bottom+16}" text-anchor="middle" font-size="10" '
-                    f'fill="#636e80">{d}</text>')
+                    f'fill="{VERDICT_TREND_AXIS}">{d}</text>')
     svg.append(f'<line x1="{left}" y1="{height-bottom:.1f}" x2="{width-right}" y2="{height-bottom:.1f}" '
-                f'stroke="#242a33" stroke-width="1"/>')
+                f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
 
     # Three series: broken-path line + small markers at each real reading.
     # Markers use a staggered radius + a thin background-colored stroke
@@ -2997,31 +3003,129 @@ def _verdict_trend_month_svg(year, month, day_values):
     return "".join(svg)
 
 
-def build_verdict_trend_html(cache):
-    """Groups cache["VERDICT_HISTORY"] by calendar month and renders one
-    click-through panel per month (see _verdict_trend_month_svg() for a
-    single panel), wrapped in Previous/Next navigation. Defaults to
-    showing the MOST RECENT month with data (so a freshly-started August
-    panel with just a few real days shows first, not June). Entirely
-    self-contained: the only <script> tag this page has, deliberately
-    minimal (show/hide one panel at a time + disable the boundary button —
-    no framework, no external library, matching how sparingly JS is used
-    everywhere else on this page, which is to say not at all until now)."""
-    history = cache.get("VERDICT_HISTORY", [])
-    if not history:
-        return '<div class="verdict-trend-empty">No verdict history accumulated yet — this fills in day by day.</div>'
-
-    months = {}  # "YYYY-MM" -> {day_of_month: {series_key: pct}}
+def _verdict_history_rows(history):
+    """Parse VERDICT_HISTORY into chronological (date, series-dict) rows.
+    Malformed dates are skipped rather than guessed."""
+    rows = []
     for entry in sorted(history, key=lambda e: e.get("date", "")):
         d_str = entry.get("date")
         if not d_str:
             continue
         try:
             y, m, day = int(d_str[0:4]), int(d_str[5:7]), int(d_str[8:10])
+            dt = date(y, m, day)
         except (ValueError, IndexError):
             continue
-        month_key = f"{y:04d}-{m:02d}"
-        months.setdefault(month_key, {})[day] = {k: entry.get(k) for k in VERDICT_TREND_SERIES}
+        rows.append((dt, {k: entry.get(k) for k in VERDICT_TREND_SERIES}))
+    return rows
+
+
+def _format_chart_date(dt):
+    return f"{dt.day} {_MONTH_SHORT[dt.month - 1]} {dt.year}"
+
+
+def _verdict_trend_full_svg(rows):
+    """One continuous chart covering every stored verdict day. Width grows
+    with the series so the SVG stays readable inside a horizontal scroller
+    instead of compressing months into a single viewport. Daily markers
+    are omitted here (they collide once the series is longer than a
+    month); the latest point of each series is marked so 'now' is obvious.
+    A missing reading still breaks the line rather than interpolating."""
+    n = len(rows)
+    px_per_day = 9
+    left, right, top, bottom = 52, 28, 22, 52
+    plot_w = max(680, max(n - 1, 1) * px_per_day)
+    width, height = left + plot_w + right, 348
+    plot_h = height - top - bottom
+
+    def x_of(i):
+        if n <= 1:
+            return left + plot_w / 2
+        return left + i / (n - 1) * plot_w
+
+    def y_of(pct):
+        return top + (100 - pct) / 100 * plot_h
+
+    start_label = _format_chart_date(rows[0][0])
+    end_label = _format_chart_date(rows[-1][0])
+    svg = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" '
+           f'aria-label="Full weighted verdict history from {start_label} to {end_label}">']
+
+    for pct in (0, 25, 50, 75, 100):
+        gy = y_of(pct)
+        svg.append(f'<line x1="{left}" y1="{gy:.1f}" x2="{width - right}" y2="{gy:.1f}" '
+                    f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+        svg.append(f'<text x="{left - 8}" y="{gy + 4:.1f}" text-anchor="end" font-size="11" '
+                    f'fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
+
+    # Month boundaries + first-of-month labels, plus explicit start/end dates.
+    labeled = set()
+    for i, (dt, _vals) in enumerate(rows):
+        if dt.day == 1 or i == 0:
+            tx = x_of(i)
+            svg.append(f'<line x1="{tx:.1f}" y1="{top}" x2="{tx:.1f}" y2="{height - bottom}" '
+                        f'stroke="{VERDICT_TREND_GRID}" stroke-width="1" stroke-dasharray="3 4"/>')
+            label = f"1 {_MONTH_SHORT[dt.month - 1]}" if dt.day == 1 else _format_chart_date(dt)
+            svg.append(f'<text x="{tx:.1f}" y="{height - bottom + 18}" text-anchor="middle" font-size="11" '
+                        f'fill="{VERDICT_TREND_AXIS}">{label}</text>')
+            labeled.add(i)
+    if (n - 1) not in labeled:
+        tx = x_of(n - 1)
+        svg.append(f'<text x="{tx:.1f}" y="{height - bottom + 18}" text-anchor="end" font-size="11" '
+                    f'fill="{VERDICT_TREND_AXIS}">{end_label}</text>')
+    svg.append(f'<line x1="{left}" y1="{height - bottom:.1f}" x2="{width - right}" y2="{height - bottom:.1f}" '
+                f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+    svg.append(f'<text x="{left}" y="{height - 10}" text-anchor="start" font-size="11" '
+                f'fill="{VERDICT_TREND_AXIS}">Start · {start_label}</text>')
+    svg.append(f'<text x="{width - right}" y="{height - 10}" text-anchor="end" font-size="11" '
+                f'fill="{VERDICT_TREND_AXIS}">Latest · {end_label}</text>')
+
+    for series_key in VERDICT_TREND_SERIES:
+        color = VERDICT_TREND_COLORS[series_key]
+        radius = VERDICT_TREND_MARKER_RADIUS[series_key]
+        d_parts = []
+        pen_down = False
+        last_point = None
+        for i, (dt, vals) in enumerate(rows):
+            v = vals.get(series_key)
+            if v is None:
+                pen_down = False
+                continue
+            px, py = x_of(i), y_of(v)
+            d_parts.append(f"{'L' if pen_down else 'M'} {px:.1f} {py:.1f}")
+            last_point = (px, py, dt, v)
+            pen_down = True
+        if d_parts:
+            svg.append(f'<path d="{" ".join(d_parts)}" fill="none" stroke="{color}" stroke-width="2.2" '
+                        f'stroke-linejoin="round" stroke-linecap="round"/>')
+        if last_point:
+            px, py, dt, v = last_point
+            svg.append(
+                f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{radius}" fill="{color}" '
+                f'stroke="{VERDICT_TREND_MARKER_STROKE}" stroke-width="1"><title>'
+                f'{_format_chart_date(dt)}: {VERDICT_TREND_LABELS[series_key]} {v}%</title></circle>'
+            )
+
+    svg.append("</svg>")
+    return "".join(svg)
+
+
+def build_verdict_trend_html(cache):
+    """Renders the full-history continuous chart, then the monthly
+    click-through panels as a quick-jump. Defaults the monthly view to
+    the MOST RECENT month with data. The full-history scroller is set to
+    show the latest days on load; earlier history is reached by scrolling
+    left. JavaScript stays minimal: monthly show/hide, and one scroll-to-
+    end on the full-history container."""
+    history = cache.get("VERDICT_HISTORY", [])
+    rows = _verdict_history_rows(history)
+    if not rows:
+        return '<div class="verdict-trend-empty">No verdict history accumulated yet — this fills in day by day.</div>'
+
+    months = {}  # "YYYY-MM" -> {day_of_month: {series_key: pct}}
+    for dt, vals in rows:
+        month_key = f"{dt.year:04d}-{dt.month:02d}"
+        months.setdefault(month_key, {})[dt.day] = vals
 
     month_keys = sorted(months.keys())  # chronological, earliest first
     panels = []
@@ -3041,15 +3145,35 @@ def build_verdict_trend_html(cache):
     )
     last_i = len(month_keys) - 1
     initial_label = f"{_MONTH_NAMES[int(month_keys[-1][5:7])-1]} {month_keys[-1][0:4]}"
+    start_label = _format_chart_date(rows[0][0])
+    end_label = _format_chart_date(rows[-1][0])
+    full_svg = _verdict_trend_full_svg(rows)
 
     return f'''<div class="verdict-trend">
-      <div class="verdict-nav">
-        <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Previous Month</button>
-        <span class="verdict-month-label" id="verdict-month-label">{initial_label}</span>
-        <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next Month ▶</button>
+      <div class="verdict-full">
+        <div class="verdict-full-head">
+          <div>
+            <div class="verdict-full-kicker">Full history</div>
+            <div class="verdict-full-title">Weighted verdict since inception</div>
+          </div>
+          <div class="verdict-full-range">{start_label} → {end_label} · {len(rows)} days</div>
+        </div>
+        <p class="verdict-full-hint">Scroll sideways to move from the latest reading back to {start_label}. Month markers sit on the first of each month.</p>
+        <div class="verdict-full-scroll" id="verdict-full-scroll" tabindex="0" role="region" aria-label="Scrollable full verdict history from {start_label} to {end_label}">
+          {full_svg}
+        </div>
+        <div class="verdict-legend">{legend}</div>
       </div>
-      <div class="verdict-panels">{"".join(panels)}</div>
-      <div class="verdict-legend">{legend}</div>
+      <div class="verdict-month-jump">
+        <div class="verdict-month-jump-label">Jump by month</div>
+        <div class="verdict-nav">
+          <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Previous Month</button>
+          <span class="verdict-month-label" id="verdict-month-label">{initial_label}</span>
+          <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next Month ▶</button>
+        </div>
+        <div class="verdict-panels">{"".join(panels)}</div>
+        <div class="verdict-legend">{legend}</div>
+      </div>
       <script>
         var verdictTrendIndex = {last_i};
         var verdictTrendCount = {len(month_keys)};
@@ -3069,6 +3193,10 @@ def build_verdict_trend_html(cache):
           verdictTrendIndex = next;
           verdictTrendShow(verdictTrendIndex);
         }}
+        (function () {{
+          var scroller = document.getElementById('verdict-full-scroll');
+          if (scroller) {{ scroller.scrollLeft = scroller.scrollWidth; }}
+        }})();
       </script>
     </div>'''
 
@@ -4168,6 +4296,290 @@ def build_verdict_momentum(values):
     }
 
 
+# ---------------------------------------------------------------------------
+# Relative Strength / Rotation Context — DISPLAY ONLY.
+# Never scored, never fed into WEIGHT_MAP or any weighted verdict.
+# CoinGecko free endpoints:
+#   /api/v3/global -> BTC dominance + total market cap (TOTAL2 derived)
+#   /api/v3/coins/ethereum/market_chart?vs_currency=btc&days=180
+# BTC.D and TOTAL2 have no free historical series on these endpoints, so
+# those sparklines accumulate one point per daily run in last_known_good.json.
+# A failed fetch falls back to the last cached reading and never raises.
+# ---------------------------------------------------------------------------
+ROTATION_HISTORY_MAX = 180
+ROTATION_CACHE_CURRENT = {
+    "BTC_DOMINANCE": "BTC_DOMINANCE",
+    "ETH_BTC": "ETH_BTC",
+    "TOTAL2": "TOTAL2",
+    "TOTAL_MCAP": "TOTAL_MCAP",
+}
+
+
+def _rotation_history_append(cache, key, day, value, max_len=ROTATION_HISTORY_MAX):
+    """Append one dated point to cache[key] = {dates, values}. Same-day
+    reruns replace that day's point. Oldest points drop past max_len."""
+    if value is None:
+        return
+    day_s = day.isoformat() if hasattr(day, "isoformat") else str(day)
+    hist = cache.setdefault(key, {"dates": [], "values": []})
+    dates, values = hist.setdefault("dates", []), hist.setdefault("values", [])
+    if dates and dates[-1] == day_s:
+        values[-1] = value
+    else:
+        dates.append(day_s)
+        values.append(value)
+    if len(dates) > max_len:
+        hist["dates"] = dates[-max_len:]
+        hist["values"] = values[-max_len:]
+
+
+def _rotation_history_points(cache, key):
+    hist = cache.get(key) or {}
+    dates, values = hist.get("dates") or [], hist.get("values") or []
+    points = []
+    for d, v in zip(dates, values):
+        try:
+            points.append((d, float(v)))
+        except (TypeError, ValueError):
+            continue
+    return points
+
+
+def fetch_coingecko_global():
+    """Current BTC dominance and total crypto market cap. Returns None on failure."""
+    try:
+        payload = _get_json("https://api.coingecko.com/api/v3/global")
+        data = payload.get("data") or {}
+        btc_d = (data.get("market_cap_percentage") or {}).get("btc")
+        total = (data.get("total_market_cap") or {}).get("usd")
+        if btc_d is None or total is None:
+            print("  ! coingecko global missing btc dominance or total market cap")
+            return None
+        btc_d = float(btc_d)
+        total = float(total)
+        return {
+            "btc_dominance": btc_d,
+            "total_mcap": total,
+            "total2": total * (1.0 - btc_d / 100.0),
+        }
+    except Exception as e:
+        print(f"  ! coingecko global failed: {e}")
+        return None
+
+
+def fetch_eth_btc_history(days=180):
+    """Daily ETH/BTC closes. Returns [] on failure."""
+    url = (
+        "https://api.coingecko.com/api/v3/coins/ethereum/market_chart"
+        f"?vs_currency=btc&days={days}&interval=daily"
+    )
+    try:
+        data = _get_json(url)
+        prices = data.get("prices") or []
+        rows = []
+        for ts, px in prices:
+            if px:
+                rows.append((datetime.fromtimestamp(ts / 1000, tz=timezone.utc).date(), float(px)))
+        return rows
+    except Exception as e:
+        print(f"  ! coingecko ETH/BTC history failed: {e}")
+        return []
+
+
+def _sparkline_svg(points, color, width=320, height=72):
+    """Tiny display-only sparkline. Needs at least two points."""
+    vals = [v for _d, v in points if v is not None]
+    if len(vals) < 2:
+        return '<div class="rotation-spark-empty">Sparkline fills in as daily history accumulates.</div>'
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1.0
+    left, right, top, bottom = 4, 4, 6, 6
+    plot_w, plot_h = width - left - right, height - top - bottom
+    coords = []
+    n = len(vals)
+    for i, v in enumerate(vals):
+        x = left + (i / (n - 1)) * plot_w
+        y = top + (1 - (v - lo) / span) * plot_h
+        coords.append(f"{x:.1f},{y:.1f}")
+    last_x, last_y = coords[-1].split(",")
+    return (
+        f'<svg class="rotation-spark" viewBox="0 0 {width} {height}" width="100%" height="{height}" '
+        f'role="img" aria-label="Trend sparkline">'
+        f'<polyline fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round" '
+        f'stroke-linecap="round" points="{" ".join(coords)}"/>'
+        f'<circle cx="{last_x}" cy="{last_y}" r="3" fill="{color}"/>'
+        f"</svg>"
+    )
+
+
+def _rotation_trend_phrase(points, lookback=30):
+    if len(points) < 2:
+        return "not enough history yet for a trend"
+    latest = points[-1][1]
+    earlier = points[0][1]
+    if len(points) > lookback:
+        earlier = points[-lookback][1]
+        window = f"last {lookback} stored days"
+    else:
+        window = f"across {len(points)} stored days"
+    if earlier == 0:
+        return f"latest reading available {window}"
+    change = (latest - earlier) / abs(earlier) * 100
+    if abs(change) < 1.0:
+        direction = "little changed"
+    elif change > 0:
+        direction = "higher"
+    else:
+        direction = "lower"
+    return f"{direction} {window} ({change:+.1f}%)"
+
+
+def _fmt_usd_compact(value):
+    if value is None:
+        return "—"
+    abs_v = abs(value)
+    if abs_v >= 1e12:
+        return f"${value / 1e12:.2f}T"
+    if abs_v >= 1e9:
+        return f"${value / 1e9:.1f}B"
+    if abs_v >= 1e6:
+        return f"${value / 1e6:.1f}M"
+    return f"${value:,.0f}"
+
+
+def _rotation_reading(cache, key, live_value, formatter):
+    """Prefer the live value; otherwise a still-fresh cached reading."""
+    if live_value is not None:
+        cache_store(cache, key, live_value, data_date=run_date_utc().isoformat())
+        return live_value, "live", run_date_utc().isoformat()
+    cached, cached_date = cache_lookup(cache, key)
+    if cached is not None:
+        return cached, "stale", cached_date
+    return None, "missing", None
+
+
+def build_rotation_context_html(cache):
+    """Fetch rotation context, persist history, and render the display-only
+    panels. Never raises: a CoinGecko miss becomes a cached or unavailable
+    card, and the rest of the dashboard still builds."""
+    today = run_date_utc()
+    time.sleep(1.2)  # stay polite after the earlier CoinGecko price-history call
+    global_row = fetch_coingecko_global()
+    time.sleep(1.2)
+    eth_hist = fetch_eth_btc_history(days=180)
+
+    live_btc_d = global_row["btc_dominance"] if global_row else None
+    live_total2 = global_row["total2"] if global_row else None
+    live_total = global_row["total_mcap"] if global_row else None
+    live_eth = eth_hist[-1][1] if eth_hist else None
+
+    btc_d, btc_state, btc_date = _rotation_reading(cache, "BTC_DOMINANCE", live_btc_d, None)
+    total2, total2_state, total2_date = _rotation_reading(cache, "TOTAL2", live_total2, None)
+    total_mcap, _total_state, _total_date = _rotation_reading(cache, "TOTAL_MCAP", live_total, None)
+    eth_btc, eth_state, eth_date = _rotation_reading(cache, "ETH_BTC", live_eth, None)
+
+    if live_btc_d is not None:
+        _rotation_history_append(cache, "BTC_DOMINANCE__history", today, round(live_btc_d, 4))
+    if live_total2 is not None:
+        _rotation_history_append(cache, "TOTAL2__history", today, round(live_total2, 2))
+    if eth_hist:
+        cache["ETH_BTC__history"] = {
+            "dates": [d.isoformat() for d, _v in eth_hist][-ROTATION_HISTORY_MAX:],
+            "values": [round(v, 8) for _d, v in eth_hist][-ROTATION_HISTORY_MAX:],
+        }
+    elif live_eth is not None:
+        _rotation_history_append(cache, "ETH_BTC__history", today, live_eth)
+
+    btc_points = _rotation_history_points(cache, "BTC_DOMINANCE__history")
+    total2_points = _rotation_history_points(cache, "TOTAL2__history")
+    eth_points = _rotation_history_points(cache, "ETH_BTC__history")
+
+    def state_caption(state, date_s):
+        if state == "live":
+            return f"as of {date_s} · CoinGecko"
+        if state == "stale":
+            return f"STALE · cached {date_s}"
+        return "unavailable this run"
+
+    def card(title, value_html, state, date_s, points, color, note):
+        return f'''<article class="rotation-card">
+          <div class="rotation-kicker">{title}</div>
+          <div class="rotation-value">{value_html}</div>
+          <div class="rotation-meta">{state_caption(state, date_s)} · {_rotation_trend_phrase(points)}</div>
+          {_sparkline_svg(points, color)}
+          <p class="rotation-note">{note}</p>
+        </article>'''
+
+    btc_value = f"{btc_d:.2f}%" if isinstance(btc_d, (int, float)) else "—"
+    eth_value = f"{eth_btc:.5f}" if isinstance(eth_btc, (int, float)) else "—"
+    total2_value = _fmt_usd_compact(total2) if isinstance(total2, (int, float)) else "—"
+
+    cards = [
+        card(
+            "Bitcoin dominance (BTC.D)",
+            btc_value, btc_state, btc_date, btc_points, "#8fb4d6",
+            "Share of total crypto market cap. CoinGecko’s free global endpoint gives the current reading only, so this sparkline grows by one point per daily run.",
+        ),
+        card(
+            "ETH/BTC relative strength",
+            eth_value, eth_state, eth_date, eth_points, "#7dcea0",
+            "Ether priced in bitcoin. History comes from CoinGecko’s free ETH market chart versus BTC, last 180 days when the fetch succeeds.",
+        ),
+        card(
+            "TOTAL2 · altcoin market cap ex-BTC",
+            total2_value, total2_state, total2_date, total2_points, "#d4b483",
+            "Derived as total crypto market cap × (1 − BTC.D). This TOTAL2 figure still includes stablecoins. History accumulates daily from this derivation.",
+        ),
+    ]
+
+    note = _altseason_context_note(btc_points, eth_points, btc_d, eth_btc)
+    total_line = (
+        f"Total crypto market cap this reading: {_fmt_usd_compact(total_mcap)}."
+        if isinstance(total_mcap, (int, float)) else
+        "Total crypto market cap was unavailable this run."
+    )
+    print(f"  BTC.D={btc_value} ({btc_state}); ETH/BTC={eth_value} ({eth_state}); TOTAL2={total2_value} ({total2_state})")
+    return f'''<div class="rotation-wrap">
+      <p class="rotation-banner"><strong>Display / context only.</strong> These panels are not scored into any weighted verdict and are not buy or sell signals.</p>
+      <div class="rotation-grid">{"".join(cards)}</div>
+      <div class="rotation-context">
+        <div class="rotation-kicker">Altseason context note</div>
+        <p>{note}</p>
+        <p class="rotation-note">{total_line} Source: CoinGecko free public API. If a fetch fails, the last cached reading is shown when it is still fresh.</p>
+      </div>
+    </div>'''
+
+
+def _altseason_context_note(btc_points, eth_points, btc_d, eth_btc):
+    """Honest synthesis from BTC.D and ETH/BTC. No fabricated index."""
+    if btc_d is None and eth_btc is None:
+        return ("Rotation context is unavailable this run. No altseason label is inferred from missing data.")
+    bits = []
+    if isinstance(btc_d, (int, float)):
+        bits.append(f"Bitcoin dominance is {btc_d:.2f}%")
+    if isinstance(eth_btc, (int, float)):
+        bits.append(f"ETH/BTC is {eth_btc:.5f}")
+    lead = "; ".join(bits) + "." if bits else ""
+
+    btc_trend = _rotation_trend_phrase(btc_points)
+    eth_trend = _rotation_trend_phrase(eth_points)
+    if len(btc_points) < 8 or len(eth_points) < 8:
+        return (
+            f"{lead} BTC.D history is still short, so this note stays descriptive rather than naming an altseason. "
+            f"BTC.D trend: {btc_trend}. ETH/BTC trend: {eth_trend}. This is context, not a signal."
+        )
+
+    btc_down = btc_points[-1][1] < btc_points[-min(30, len(btc_points))][1]
+    eth_up = eth_points[-1][1] > eth_points[-min(30, len(eth_points))][1]
+    if btc_down and eth_up:
+        tone = "BTC.D is lower than a month ago while ETH/BTC is higher — a rotation away from bitcoin dominance is visible in these two series."
+    elif (not btc_down) and (not eth_up):
+        tone = "BTC.D is not lower than a month ago and ETH/BTC is not higher — these two series are not showing a broad alt rotation."
+    else:
+        tone = "BTC.D and ETH/BTC are moving in mixed directions, so the rotation picture is mixed."
+    return f"{lead} {tone} BTC.D trend: {btc_trend}. ETH/BTC trend: {eth_trend}. This is context, not a signal."
+
+
 def main():
     values = {}
     cache = load_cache()
@@ -4896,6 +5308,9 @@ def main():
     )
     values["VERDICT_TREND_HTML"] = build_verdict_trend_html(cache)
     print(f"  VERDICT_HISTORY now has {len(cache.get('VERDICT_HISTORY', []))} days of accumulated data")
+
+    print("Fetching display-only rotation context from CoinGecko (BTC.D, ETH/BTC, TOTAL2)...")
+    values["ROTATION_CONTEXT_HTML"] = build_rotation_context_html(cache)
 
     values["DATA_AGE_BANNER"] = data_age_banner_html(values)
 

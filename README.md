@@ -295,7 +295,11 @@ support yet.
 
 ## Trend history provenance
 
-The three trend lines (Cycle Bottom, Momentum Shift, Cycle Top) are stored in `VERDICT_HISTORY` inside `last_known_good.json`, one row per day, each with a `source` tag. Since the 16 Nov 2026 history rebuild the series runs without gaps from 1 Jun to the present. The chart ignores the tag; it is there for audit.
+The three trend lines (Cycle Bottom, Momentum Shift, Cycle Top) are stored in `VERDICT_HISTORY` inside `last_known_good.json`, one row per day, each with a `source` tag. Since the 16 Nov 2026 history rebuild the series runs without gaps from 1 Jun to the present. The chart ignores the tag; it is there for audit. The dashboard now draws one continuous full-history SVG (scroll sideways back to inception) and keeps the monthly click-through as a quick jump.
+
+## Relative Strength / Rotation Context
+
+A display-only section under the Cycle Bottom charts shows Bitcoin dominance (CoinGecko `/api/v3/global`), ETH/BTC (CoinGecko ETH market chart versus BTC, 180 days), and TOTAL2 derived as `total_market_cap.usd * (1 - btc_dominance/100)`. TOTAL2 still includes stablecoins. BTC.D and TOTAL2 history accumulate one point per daily run in `last_known_good.json` because those free endpoints do not publish a historical series. None of these panels enter `WEIGHT_MAP` or any weighted verdict. A failed CoinGecko fetch falls back to the last fresh cache entry and does not break the daily Action.
 
 | Source tag | Dates | What it is |
 |---|---|---|
@@ -342,4 +346,4 @@ No scoring, threshold or weight changed; this is stored history only.
 
 **Still on BGeometrics, with age captions.** LTH-SOPR, aSOPR (from SOPR) and NRPL: no free source fresher than the BGeometrics free tier was found (Nov 2026); readings can be up to about 7 days old, see the age caption (each carries a tooltip line saying so). Thermocap, Reserve Risk, Supply-in-Loss, Pi Cycle and Active Addresses are unchanged (about 1 day old).
 
-**Licence.** Coin Metrics Community data is CC BY-NC 4.0 (non-commercial, attribution required, changes must be indicated); the footer states the source and that values are derived and modified by this dashboard. If the dashboard ever becomes commercial, this source must be replaced.
+**Licence.** Coin Metrics Community data is CC BY-NC 4.0 (non-commercial, attribution required, changes must be indicated); the footer states that it is the primary scoring source for MVRV Z-Score, Puell Multiple, and Realized Price, and that values are derived and modified by this dashboard. If the dashboard ever becomes commercial, this source must be replaced. The Pro pricing block on the page is placeholder-only until that swap and a real checkout exist.
