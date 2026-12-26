@@ -6,6 +6,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
 <title>₿TC Cycle Watch — Weighted Cycle-Bottom &amp; Cycle-Top Signal Boards</title>
 <style>
   :root{
@@ -158,12 +159,16 @@
   .verdict-full-title{font-family:var(--serif); font-size:20px; font-weight:700; margin-top:4px;}
   .verdict-full-range{font-family:var(--mono); font-size:12px; color:var(--text-dim);}
   .verdict-full-hint{font-size:13px; color:var(--text-dim); margin:0 0 12px; line-height:1.55;}
+  .verdict-full-chart{
+    display:flex; align-items:flex-start; background:rgba(16,20,26,.55); border-radius:10px;
+  }
+  .verdict-full-yaxis{flex:0 0 44px; padding:4px 0 10px;}
+  .verdict-full-yaxis svg{display:block; width:44px; height:348px;}
   .verdict-full-scroll{
-    overflow-x:auto; -webkit-overflow-scrolling:touch; padding:4px 0 10px;
-    border-radius:10px; background:rgba(16,20,26,.55);
+    flex:1 1 auto; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:4px 0 10px;
   }
   .verdict-full-scroll:focus-visible{outline:2px solid var(--blue); outline-offset:3px;}
-  .verdict-full-scroll svg{display:block; height:auto; max-width:none;}
+  .verdict-full-scroll svg{display:block; height:348px; width:auto; max-width:none;}
   .verdict-month-jump{
     border:1px solid var(--border); border-radius:14px; background:var(--panel-2);
     padding:16px 16px 12px;
@@ -172,7 +177,7 @@
     font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
     color:var(--text-faint); text-align:center; margin-bottom:10px;
   }
-  .verdict-nav{display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; flex-wrap:wrap;}
+  .verdict-nav{display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; flex-wrap:nowrap;}
   .verdict-nav button{
     background:var(--panel); color:var(--text); border:1px solid var(--border);
     border-radius:8px; padding:8px 14px; font-size:13px; font-family:var(--sans);
@@ -180,16 +185,17 @@
   }
   .verdict-nav button:hover:not(:disabled){border-color:var(--blue); color:var(--blue);}
   .verdict-nav button:disabled{opacity:.35; cursor:not-allowed;}
-  .verdict-month-label{font-family:var(--mono); font-weight:700; font-size:14px; min-width:120px; text-align:center;}
-  .verdict-panels{width:100%; overflow-x:auto;}
-  .verdict-month-panel svg{width:100%; height:auto; max-width:700px; display:block; margin:0 auto;}
+  .verdict-month-label{font-family:var(--mono); font-weight:700; font-size:14px; min-width:120px; text-align:center; white-space:nowrap; flex:0 0 auto;}
+  .verdict-panels{width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;}
+  .verdict-month-panel svg{width:700px; max-width:none; height:auto; display:block; margin:0 auto;}
   .verdict-legend{display:flex; gap:20px; justify-content:center; flex-wrap:wrap; margin-top:8px; font-size:12.5px; color:var(--text-dim);}
   .verdict-legend-item{display:inline-flex; align-items:center;}
   .verdict-legend-dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px;}
   @media (max-width:480px){
     .verdict-nav{gap:8px;}
-    .verdict-nav button{padding:8px 10px; font-size:12px;}
-    .verdict-month-label{min-width:100px; font-size:13px;}
+    .verdict-nav button{padding:8px 10px; font-size:12px; white-space:nowrap;}
+    .verdict-month-label{min-width:0; font-size:13px; white-space:nowrap;}
+    .verdict-month-panel svg{margin:0;}
     .verdict-full{padding:14px 12px 12px;}
     .verdict-full-title{font-size:18px;}
   }
