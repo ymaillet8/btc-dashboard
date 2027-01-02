@@ -6,13 +6,14 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>₿TC Cycle Watch — Weighted Cycle-Bottom & Cycle-Top Signal Boards</title>
+<link rel="icon" href="data:,">
+<title>₿TC Cycle Watch — Weighted Cycle-Bottom &amp; Cycle-Top Signal Boards</title>
 <style>
   :root{
-    --bg:#0a0c10; --panel:#12151b; --panel-2:#161a21; --border:#242a33;
-    --text:#e9ecf1; --text-dim:#9aa3b2; --text-faint:#636e80;
-    --green:#3ddc9a; --green-dim:#173829; --red:#ff6b6b; --red-dim:#3f1e1e;
-    --amber:#f5b942; --amber-dim:#3f3115; --blue:#6ba9fa;
+    --bg:#10141a; --panel:#171c24; --panel-2:#1c222c; --border:#2a313c;
+    --text:#e7ebf0; --text-dim:#a7b0bd; --text-faint:#7b8696;
+    --green:#7dcea0; --green-dim:#1a3328; --red:#e08a8a; --red-dim:#3a2424;
+    --amber:#d4b483; --amber-dim:#3a3220; --blue:#8fb4d6;
     --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
     --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
     --sans: -apple-system, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
@@ -20,55 +21,56 @@
   *{box-sizing:border-box;}
   body{
     margin:0; background:var(--bg); color:var(--text); font-family:var(--sans);
-    padding:48px 20px 80px; -webkit-font-smoothing:antialiased; font-size:16px; line-height:1.6;
+    padding:40px 20px 88px; -webkit-font-smoothing:antialiased; font-size:16px; line-height:1.65;
   }
-  .wrap{max-width:1180px; margin:0 auto;}
+  .wrap{max-width:1120px; margin:0 auto;}
   a{color:var(--blue);}
 
   /* --- Title & abstract --- */
-  .titleblock{text-align:center; margin-bottom:40px;}
+  .titleblock{text-align:center; margin-bottom:36px;}
   .eyebrow{
     font-family:var(--mono); font-size:11px; letter-spacing:.16em; color:var(--text-faint);
-    text-transform:uppercase; margin-bottom:14px;
+    text-transform:uppercase; margin-bottom:12px;
   }
   h1{
-    font-family:var(--serif); font-size:44px; font-weight:700; margin:0 0 18px;
-    letter-spacing:-0.01em; color:var(--text);
+    font-family:var(--serif); font-size:42px; font-weight:700; margin:0 0 16px;
+    letter-spacing:-0.015em; color:var(--text);
   }
   .abstract{
     font-family:var(--serif); font-size:17px; line-height:1.75; color:var(--text-dim);
-    max-width:680px; margin:0 auto; font-style:italic;
+    max-width:700px; margin:0 auto;
   }
-  .abstract strong{color:var(--text); font-style:normal;}
+  .abstract strong{color:var(--text); font-weight:700;}
   .updated-line{
     font-family:var(--mono); font-size:12px; color:var(--text-faint); margin-top:16px;
   }
 
   /* --- Section scaffolding --- */
-  .section{margin-top:56px;}
-  .section-head{margin-bottom:18px; border-bottom:1px solid var(--border); padding-bottom:12px;}
+  .section{margin-top:48px;}
+  .section-head{margin-bottom:18px; border-bottom:1px solid var(--border); padding-bottom:14px;}
   .section-num{
-    font-family:var(--mono); font-size:12px; color:var(--text-faint); letter-spacing:.08em;
+    font-family:var(--mono); font-size:11px; color:var(--text-faint); letter-spacing:.1em;
+    text-transform:uppercase;
   }
   .section-title{
-    font-family:var(--serif); font-size:23px; font-weight:700; margin-top:4px; color:var(--text);
+    font-family:var(--serif); font-size:24px; font-weight:700; margin-top:6px; color:var(--text);
   }
-  .section-sub{font-size:13.5px; color:var(--text-dim); margin-top:6px; max-width:720px;}
+  .section-sub{font-size:14px; color:var(--text-dim); margin-top:8px; max-width:760px; line-height:1.65;}
 
   /* --- Power Law master banner --- */
   .master{
-    border:1px solid var(--border); border-radius:12px;
-    background:linear-gradient(180deg, var(--panel-2), var(--panel));
-    padding:28px 30px; position:relative; overflow:visible;
+    border:1px solid var(--border); border-radius:14px;
+    background:var(--panel);
+    padding:26px 28px; position:relative; overflow:visible;
   }
-  .master::before{content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--red); border-radius:5px 0 0 5px;}
+  .master::before{content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--red); border-radius:4px 0 0 4px;}
   .master-top{display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;}
   .master-label{font-family:var(--mono); font-size:11px; letter-spacing:.12em; color:var(--text-faint); text-transform:uppercase;}
   .master-name{font-family:var(--serif); font-size:24px; font-weight:700; margin-top:6px;}
   .master-status{
     display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-size:13px; font-weight:600;
     padding:8px 16px; border-radius:999px; white-space:nowrap; background:var(--red-dim); color:var(--red);
-    border:1px solid rgba(255,107,107,.3);
+    border:1px solid rgba(224,138,138,.28);
   }
   .dot{width:7px; height:7px; border-radius:50%; background:currentColor;}
   .master ul{margin:18px 0 0; padding-left:22px; font-size:15px; line-height:1.8; color:var(--text-dim);}
@@ -76,8 +78,8 @@
 
   /* --- Freshness banner --- */
   .fresh-banner{
-    border:1px solid rgba(245,185,66,.35); background:var(--amber-dim); border-radius:12px;
-    padding:18px 24px; margin-top:24px; font-size:14px; color:var(--text-dim); line-height:1.6;
+    border:1px solid rgba(212,180,131,.32); background:var(--amber-dim); border-radius:14px;
+    padding:16px 22px; margin-top:22px; font-size:14px; color:var(--text-dim); line-height:1.65;
   }
   .fresh-banner strong{color:var(--amber);}
 
@@ -86,10 +88,10 @@
   table{width:100%; border-collapse:collapse; font-size:14.5px;}
   thead th{
     text-align:left; font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase;
-    color:var(--text-faint); font-weight:600; padding:10px 14px; border-bottom:1px solid var(--border);
+    color:var(--text-faint); font-weight:600; padding:12px 14px; border-bottom:1px solid var(--border);
   }
-  tbody td{padding:16px 14px; border-bottom:1px solid var(--border); vertical-align:top; color:var(--text); overflow:visible;}
-  tbody tr:hover{background:var(--panel);}
+  tbody td{padding:15px 14px; border-bottom:1px solid var(--border); vertical-align:top; color:var(--text); overflow:visible;}
+  tbody tr:hover{background:rgba(255,255,255,.02);}
   .ind-name{font-weight:600; font-size:15px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;}
   .caveat{color:var(--text-faint); font-weight:400; font-size:12.5px;}
   .asof{color:var(--text-faint); font-weight:400; font-size:11.5px; margin-top:2px; white-space:nowrap;}
@@ -106,19 +108,19 @@
     font-family:var(--mono); font-size:11.5px; font-weight:600; white-space:normal; line-height:1.4;
     max-width:280px;
   }
-  .st-strong-buy{background:#1fae63; color:#ffffff;}
+  .st-strong-buy{background:#5eae82; color:#102016;}
   .st-buy{background:var(--green-dim); color:var(--green);}
   .st-no{background:var(--red-dim); color:var(--red);}
   .st-mid{background:var(--amber-dim); color:var(--amber);}
-  .st-near{background:rgba(107,169,250,.14); color:var(--blue); border:1px solid rgba(107,169,250,.3);}
-  .st-watch{background:rgba(107,169,250,.14); color:var(--blue); border:1px solid rgba(107,169,250,.3);}
+  .st-near{background:rgba(143,180,214,.14); color:var(--blue); border:1px solid rgba(143,180,214,.28);}
+  .st-watch{background:rgba(143,180,214,.14); color:var(--blue); border:1px solid rgba(143,180,214,.28);}
 
   /* --- Signal summary box --- */
   .summary-box{
-    border:1px solid var(--border); border-radius:12px; background:var(--panel);
-    padding:22px 26px; margin-top:20px;
+    border:1px solid var(--border); border-radius:14px; background:var(--panel);
+    padding:22px 24px; margin-top:8px;
   }
-  .summary-row{display:flex; flex-wrap:wrap; gap:24px; align-items:stretch;}
+  .summary-row{display:flex; flex-wrap:wrap; gap:20px; align-items:stretch;}
   .summary-cell{flex:1 1 160px; text-align:center; padding:6px 10px;}
   .summary-frac{font-family:var(--mono); font-size:22px; font-weight:700; color:var(--text);}
   .summary-label{font-size:11.5px; color:var(--text-faint); margin-top:6px; line-height:1.4;}
@@ -127,7 +129,7 @@
     flex:1.4 1 200px; border-left:1px solid var(--border); padding-left:24px;
     display:flex; flex-direction:column; justify-content:center;
   }
-  .summary-pct-main{font-family:var(--mono); font-size:40px; font-weight:700; color:var(--green); line-height:1;}
+  .summary-pct-main{font-family:var(--mono); font-size:38px; font-weight:700; color:var(--green); line-height:1;}
   @media (max-width:720px){
     .summary-cell-main{border-left:none; border-top:1px solid var(--border); padding-left:10px; padding-top:16px;}
     .summary-pct-main{font-size:32px;}
@@ -136,31 +138,66 @@
   .table-source-line{font-family:var(--mono); font-size:11.5px; color:var(--text-faint); margin-top:10px;}
 
   /* --- Weight distribution pie --- */
-  .pie-wrap{display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:28px;}
-  .pie-caption{font-size:13px; color:var(--text-dim); text-align:center; max-width:440px;}
+  .pie-wrap{display:flex; flex-direction:column; align-items:center; gap:10px; margin:22px 0 8px;}
+  .pie-caption{font-size:13px; color:var(--text-dim); text-align:center; max-width:460px; line-height:1.55;}
   .pie-wrap svg path{stroke:var(--bg); stroke-width:1.5;}
 
-  /* --- Weighted verdict trend (monthly click-through) --- */
-  .verdict-trend{margin:4px 0 28px; max-width:100%;}
+  /* --- Weighted verdict trend --- */
+  .verdict-trend{margin:8px 0 28px; max-width:100%;}
   .verdict-trend-empty{font-size:13px; color:var(--text-faint); text-align:center; padding:20px 0;}
-  .verdict-nav{display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; flex-wrap:wrap;}
+  .verdict-full{
+    border:1px solid var(--border); border-radius:14px; background:var(--panel);
+    padding:18px 18px 14px; margin-bottom:22px;
+  }
+  .verdict-full-head{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;
+    margin-bottom:8px;
+  }
+  .verdict-full-kicker{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--text-faint);
+  }
+  .verdict-full-title{font-family:var(--serif); font-size:20px; font-weight:700; margin-top:4px;}
+  .verdict-full-range{font-family:var(--mono); font-size:12px; color:var(--text-dim);}
+  .verdict-full-hint{font-size:13px; color:var(--text-dim); margin:0 0 12px; line-height:1.55;}
+  .verdict-full-chart{
+    display:flex; align-items:flex-start; background:rgba(16,20,26,.55); border-radius:10px;
+  }
+  .verdict-full-yaxis{flex:0 0 44px; padding:4px 0 10px;}
+  .verdict-full-yaxis svg{display:block; width:44px; height:348px;}
+  .verdict-full-scroll{
+    flex:1 1 auto; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; padding:4px 0 10px;
+  }
+  .verdict-full-scroll:focus-visible{outline:2px solid var(--blue); outline-offset:3px;}
+  .verdict-full-scroll svg{display:block; height:348px; width:auto; max-width:none;}
+  .verdict-month-jump{
+    border:1px solid var(--border); border-radius:14px; background:var(--panel-2);
+    padding:16px 16px 12px;
+  }
+  .verdict-month-jump-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--text-faint); text-align:center; margin-bottom:10px;
+  }
+  .verdict-nav{display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; flex-wrap:nowrap;}
   .verdict-nav button{
-    background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    background:var(--panel); color:var(--text); border:1px solid var(--border);
     border-radius:8px; padding:8px 14px; font-size:13px; font-family:var(--sans);
     cursor:pointer; touch-action:manipulation; min-height:40px;
   }
   .verdict-nav button:hover:not(:disabled){border-color:var(--blue); color:var(--blue);}
   .verdict-nav button:disabled{opacity:.35; cursor:not-allowed;}
-  .verdict-month-label{font-family:var(--mono); font-weight:700; font-size:14px; min-width:120px; text-align:center;}
-  .verdict-panels{width:100%; overflow-x:auto;}
-  .verdict-month-panel svg{width:100%; height:auto; max-width:700px; display:block; margin:0 auto;}
-  .verdict-legend{display:flex; gap:20px; justify-content:center; flex-wrap:wrap; margin-top:6px; font-size:12.5px; color:var(--text-dim);}
+  .verdict-month-label{font-family:var(--mono); font-weight:700; font-size:14px; min-width:120px; text-align:center; white-space:nowrap; flex:0 0 auto;}
+  .verdict-panels{width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;}
+  .verdict-month-panel svg{width:700px; max-width:none; height:auto; display:block; margin:0 auto;}
+  .verdict-legend{display:flex; gap:20px; justify-content:center; flex-wrap:wrap; margin-top:8px; font-size:12.5px; color:var(--text-dim);}
   .verdict-legend-item{display:inline-flex; align-items:center;}
   .verdict-legend-dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px;}
   @media (max-width:480px){
     .verdict-nav{gap:8px;}
-    .verdict-nav button{padding:8px 10px; font-size:12px;}
-    .verdict-month-label{min-width:100px; font-size:13px;}
+    .verdict-nav button{padding:8px 10px; font-size:12px; white-space:nowrap;}
+    .verdict-month-label{min-width:0; font-size:13px; white-space:nowrap;}
+    .verdict-month-panel svg{margin:0;}
+    .verdict-full{padding:14px 12px 12px;}
+    .verdict-full-title{font-size:18px;}
   }
 
   /* --- Hover tooltips (CSS-only) --- */
@@ -174,7 +211,7 @@
     visibility:hidden; opacity:0; position:absolute; bottom:135%; left:50%; transform:translateX(-50%) translateY(4px);
     width:300px; max-width:70vw; background:var(--panel-2); border:1px solid var(--border); border-radius:10px;
     padding:14px 16px; font-family:var(--sans); font-size:13px; line-height:1.6; color:var(--text-dim);
-    font-weight:400; box-shadow:0 12px 32px rgba(0,0,0,.55); z-index:60; text-align:left; white-space:normal;
+    font-weight:400; box-shadow:0 12px 32px rgba(0,0,0,.45); z-index:60; text-align:left; white-space:normal;
     transition:opacity .15s ease, transform .15s ease; pointer-events:none;
   }
   .tip-content strong{color:var(--text);}
@@ -188,7 +225,7 @@
 
   /* --- Rank table specific --- */
   .rank-num{font-family:var(--mono); color:var(--text-faint); font-size:13px; width:36px;}
-  tr.rank-veto{background:rgba(107,169,250,.06);}
+  tr.rank-veto{background:rgba(143,180,214,.06);}
   tr.rank-veto .ind-name{color:var(--blue);}
   tr.rank-na .ind-name{color:var(--text-dim);}
   .na-reason{font-size:12px; color:var(--text-faint); font-weight:400; margin-top:3px; flex-basis:100%;}
@@ -196,7 +233,7 @@
   /* --- Discussion / summary --- */
   .discussion{
     font-family:var(--serif); font-size:16px; line-height:1.8; color:var(--text-dim);
-    background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:26px 30px;
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:24px 28px;
   }
   .discussion strong{color:var(--text); font-family:var(--sans); font-weight:600;}
   .discussion .fine-print{
@@ -207,7 +244,7 @@
 
   /* --- Tranche Checklist (compact to-do-list widget) --- */
   .tranche-checklist{
-    border:1px solid var(--border); border-radius:12px; background:var(--panel);
+    border:1px solid var(--border); border-radius:14px; background:var(--panel);
     padding:18px 20px 16px; margin-bottom:20px;
   }
   .checklist-tranche{margin-bottom:16px;}
@@ -236,7 +273,7 @@
   /* --- Capital Deployment Tranches --- */
   .tranche-row{
     display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px;
-    border:1px solid var(--border); border-radius:10px; background:var(--panel);
+    border:1px solid var(--border); border-radius:12px; background:var(--panel);
     padding:14px 18px; margin-bottom:12px;
   }
   .tranche-row.tranche-confirmed{border-left:3px solid var(--green);}
@@ -248,8 +285,8 @@
 
   /* --- Pattern Signals (divergence card) --- */
   .pattern-card{
-    border:1px solid var(--border); border-radius:12px; background:var(--panel);
-    padding:22px 26px;
+    border:1px solid var(--border); border-radius:14px; background:var(--panel);
+    padding:22px 24px;
   }
   .pattern-card-status{margin-bottom:14px;}
   .divergence-point{font-family:var(--mono); font-size:13px; color:var(--text-dim); margin-top:6px;}
@@ -262,7 +299,7 @@
 
   /* --- Inline subsection label (e.g. divergence card inside §1) --- */
   .subsection-label{
-    font-family:var(--serif); font-size:15px; font-weight:700; color:var(--text);
+    font-family:var(--serif); font-size:16px; font-weight:700; color:var(--text);
     margin:28px 0 12px; padding-top:22px; border-top:1px solid var(--border);
   }
   .subsection-label-note{
@@ -270,7 +307,7 @@
   }
 
   /* --- Collapsible sections (native <details>/<summary>) --- */
-  details.section{margin-top:56px;}
+  details.section{margin-top:48px;}
   details.section > summary.section-head{
     cursor:pointer; list-style:none; position:relative; padding-right:34px;
   }
@@ -285,19 +322,19 @@
 
   /* --- Cycle Bottom / Cycle Top phase accents --- */
   details.section.accent-buy{
-    border-left:4px solid var(--green); border-radius:6px;
-    background:linear-gradient(90deg, rgba(23,56,41,.55), transparent 260px);
+    border-left:3px solid var(--green); border-radius:8px;
+    background:linear-gradient(90deg, rgba(26,51,40,.42), transparent 240px);
     padding:18px 20px 24px;
   }
   details.section.accent-sell{
-    border-left:4px solid var(--red); border-radius:6px;
-    background:linear-gradient(90deg, rgba(63,30,30,.55), transparent 260px);
+    border-left:3px solid var(--red); border-radius:8px;
+    background:linear-gradient(90deg, rgba(58,36,36,.42), transparent 240px);
     padding:18px 20px 24px;
   }
 
   /* --- Phase transition divider (between Cycle Bottom and Cycle Top) --- */
   .phase-divider{
-    display:flex; align-items:center; gap:16px; margin:48px 0; user-select:none;
+    display:flex; align-items:center; gap:16px; margin:44px 0; user-select:none;
   }
   .phase-divider::before, .phase-divider::after{content:""; flex:1 1 auto; height:1px; background:var(--border);}
   .phase-divider-label{
@@ -310,21 +347,86 @@
   .phase-dot-buy{background:var(--green);}
   .phase-dot-sell{background:var(--red);}
 
+  /* --- Rotation / relative strength (display only) --- */
+  .rotation-wrap{margin-top:8px;}
+  .rotation-banner{
+    font-size:14px; color:var(--text-dim); background:var(--panel); border:1px solid var(--border);
+    border-radius:12px; padding:12px 16px; margin:0 0 16px; line-height:1.6;
+  }
+  .rotation-banner strong{color:var(--text);}
+  .rotation-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:14px;}
+  .rotation-card{
+    border:1px solid var(--border); border-radius:14px; background:var(--panel);
+    padding:16px 16px 14px;
+  }
+  .rotation-kicker{
+    font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-faint);
+  }
+  .rotation-value{font-family:var(--mono); font-size:26px; font-weight:700; margin:8px 0 4px; color:var(--text);}
+  .rotation-meta{font-size:12px; color:var(--text-dim); line-height:1.5; margin-bottom:8px;}
+  .rotation-spark{display:block; margin:4px 0 8px;}
+  .rotation-spark-empty{font-size:12px; color:var(--text-faint); padding:16px 0;}
+  .rotation-note{font-size:12.5px; color:var(--text-faint); line-height:1.55; margin:0;}
+  .rotation-context{
+    margin-top:14px; border:1px solid var(--border); border-radius:14px; background:var(--panel-2);
+    padding:16px 18px;
+  }
+  .rotation-context p{margin:8px 0 0; font-size:14px; color:var(--text-dim); line-height:1.65;}
+  @media (max-width:900px){
+    .rotation-grid{grid-template-columns:1fr;}
+    .rotation-value{font-size:24px;}
+  }
+
+  /* --- Pricing --- */
+  .pricing{
+    border:1px solid var(--border); border-radius:16px; background:var(--panel);
+    padding:26px 26px 22px;
+  }
+  .pricing-lead{font-size:15px; color:var(--text-dim); line-height:1.7; max-width:760px; margin:0 0 20px;}
+  .pricing-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+  .price-card{
+    border:1px solid var(--border); border-radius:14px; background:var(--panel-2);
+    padding:20px 20px 18px;
+  }
+  .price-card.price-pro{border-color:rgba(143,180,214,.35);}
+  .price-kicker{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--text-faint);
+  }
+  .price-name{font-family:var(--serif); font-size:22px; font-weight:700; margin:6px 0 4px;}
+  .price-amount{font-family:var(--mono); font-size:15px; color:var(--text); margin-bottom:12px;}
+  .price-card ul{margin:0; padding-left:18px; color:var(--text-dim); font-size:14px; line-height:1.7;}
+  .price-card li{margin:0 0 6px;}
+  .price-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:16px;}
+  .price-btn{
+    display:inline-flex; align-items:center; justify-content:center; min-height:42px;
+    padding:8px 14px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text); text-decoration:none; font-size:13.5px; font-weight:600;
+  }
+  .price-btn:hover{border-color:var(--blue); color:var(--blue);}
+  .price-btn-primary{background:rgba(143,180,214,.14); border-color:rgba(143,180,214,.35); color:var(--blue);}
+  .pricing-note{margin-top:16px; font-size:12.5px; color:var(--text-faint); line-height:1.65;}
+  @media (max-width:720px){
+    .pricing{padding:20px 16px 18px;}
+    .pricing-grid{grid-template-columns:1fr;}
+  }
+
   /* --- Footer --- */
-  footer{margin-top:64px; padding-top:24px; border-top:1px solid var(--border); font-size:12.5px; color:var(--text-faint); line-height:1.7;}
+  footer{margin-top:56px; padding-top:24px; border-top:1px solid var(--border); font-size:12.5px; color:var(--text-faint); line-height:1.7;}
   footer a{color:var(--text-dim);}
   .manual-line{margin-top:14px; font-size:12.5px; color:var(--text-faint);}
   .manual-line a{color:var(--text-dim);}
 
   @media (max-width:720px){
+    body{padding:28px 14px 72px;}
     h1{font-size:32px;} .abstract{font-size:15px;} .master-name{font-size:20px;}
     table{font-size:13px;} tbody td{padding:12px 10px;} .tip-content{width:220px;}
     details.section.accent-buy, details.section.accent-sell{padding:14px 12px 18px; border-left-width:3px;}
-    .phase-divider{margin:36px 0; gap:10px;}
+    .phase-divider{margin:32px 0; gap:10px;}
     .phase-divider-label{
       font-size:10px; padding:8px 14px; white-space:normal; text-align:center;
       border-radius:14px; line-height:1.6; max-width:78%;
     }
+    .asof, .xcheck{white-space:normal;}
   }
 </style>
 </head>
@@ -334,14 +436,14 @@
   <div class="titleblock">
     <div class="eyebrow">Automated · Rebuilt Daily · Free-Data Only</div>
     <h1>₿TC Cycle Watch</h1>
-    <p class="abstract">A weighted synthesis of the most statistically defensible Bitcoin cycle indicators — <strong>ranked and scored by significance</strong>, fetched and computed automatically each day from free public data. <strong>New in v20:</strong> 200-Week MA Multiplier, Funding Rate, and ETF Daily Net Flow added as Tier-4 Daily Pulse / technical context (weight 1).</p>
+    <p class="abstract">A weighted synthesis of the most statistically defensible Bitcoin cycle indicators — <strong>ranked and scored by significance</strong>, fetched and computed automatically each day from free public data. Three separate weight pools: a Cycle Bottom board under the one signal that actually decides anything, a Momentum Shift board for deceleration while a leg is still running, and a Cycle Top board for the opposite extreme. This page is a mechanical tally, not financial advice.</p>
     <div class="updated-line">Last refreshed: {{LAST_UPDATED}}</div>
   </div>
 
   {{STALENESS_BANNER}}
   {{DATA_AGE_BANNER}}
 
-  <div class="section" style="margin-top:32px;">
+  <div class="section" style="margin-top:28px;">
     <div class="master">
       <div class="master-top">
         <div>
@@ -359,43 +461,42 @@
 
   <details class="section accent-buy" open>
     <summary class="section-head">
-      <div class="section-num">01</div>
-      <div class="section-title">Cycle Bottom Rank & Weight</div>
-      <div class="section-sub">Every tracked bottom-side indicator, ranked by actual current weight, heaviest first. The Power Law row always sits at rank 1 with veto power and is excluded from the percentage pool. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight.</div>
+      <div class="section-num">§1 · Weighted synthesis — bottom</div>
+      <div class="section-title">Cycle Bottom Rank &amp; Weight</div>
+      <div class="section-sub">Every tracked bottom-side indicator, ranked by actual current weight, heaviest first. Power Law holds veto power and sits outside the weight pool by design. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX}}
     <div class="pie-wrap">
+      <div class="pie-caption">Each slice is an indicator's share of the weighted verdict — colored in if it's currently a buy signal, grey if not.</div>
       {{WEIGHT_PIE_SVG}}
-      <div class="pie-caption">Weight share of today's scoreable pool. Green / blue = fired buy-favorable; grey = not fired.</div>
     </div>
+    <div class="subsection-label">Weighted Verdict Trend<span class="subsection-label-note">full history first, then a monthly jump if you want a closer look</span></div>
     {{VERDICT_TREND_HTML}}
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Indicator</th>
-            <th>Reading</th>
-            <th>Weight</th>
-            <th>Target</th>
-            <th>Status</th>
-            <th>Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{FULL_WEIGHTED_BREAKDOWN_ROWS}}
-        </tbody>
-      </table>
-    </div>
+    <div class="table-scroll"><table>
+      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
+      <tbody>
+        {{FULL_WEIGHTED_BREAKDOWN_ROWS}}
+      </tbody>
+    </table></div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
+    <div class="subsection-label">MVRV-Z / Price Divergence<span class="subsection-label-note">context signal, not weighted — doesn't feed the verdict or either pie chart</span></div>
     {{DIVERGENCE_CARD_HTML}}
   </details>
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">02</div>
+      <div class="section-num">§2 · Display only — not scored</div>
+      <div class="section-title">Relative Strength / Rotation Context</div>
+      <div class="section-sub">Bitcoin dominance, ETH/BTC, and TOTAL2 as market-structure context. These panels are not scored into any weighted verdict and are not buy or sell signals.</div>
+    </summary>
+    {{ROTATION_CONTEXT_HTML}}
+  </details>
+
+  <details class="section" open>
+    <summary class="section-head">
+      <div class="section-num">§3 · Capital deployment</div>
       <div class="section-title">Capital Deployment Tranches</div>
-      <div class="section-sub">Sequenced by the historical order these signal groups have turned favorable (2015 / 2018 / 2022). Each tranche requires all of its components to be buy-favorable for 5+ consecutive days. Read-only; never feeds the weighted verdict.</div>
+      <div class="section-sub">Three tranches, sequenced by the observed 2015/2018/2022 firing order — early movers (Reserve Risk + LTH-SOPR) tend to turn first, core confirmers (MVRV Z-Score + Puell) next, Hash Ribbons' recovery historically last. A tranche only reads CONFIRMED once <strong>both</strong> its components have held buy-favorable for 5+ consecutive days — a single favorable day shows as "flashing" instead, to avoid mistaking noise for confirmation. Context only: none of this feeds the weighted verdict above.</div>
     </summary>
     {{TRANCHE_CHECKLIST_HTML}}
     {{TRANCHE_STATUS_HTML}}
@@ -403,37 +504,27 @@
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">03</div>
-      <div class="section-title">Momentum Shift Rank & Weight</div>
+      <div class="section-num">§4 · Weighted synthesis — momentum</div>
+      <div class="section-title">Momentum Shift Rank &amp; Weight</div>
       <div class="section-sub">A third, genuinely separate weight pool — leading deceleration signals that fire WHILE price is still rising, before either the Cycle Bottom or Cycle Top tables have any reason to. Catches the bullish leg losing steam early, not a top or bottom call by itself. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight. MVRV Momentum joins the pool once a full year of its own trailing-average history has accumulated.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX_MOM}}
     <div class="pie-wrap">
+      <div class="pie-caption">Each slice is an indicator's share of the momentum-shift weighted verdict — colored in if it's currently detected/fired, grey if not.</div>
       {{WEIGHT_PIE_SVG_MOM}}
-      <div class="pie-caption">Weight share of today's scoreable momentum pool.</div>
     </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Indicator</th>
-            <th>Reading</th>
-            <th>Weight</th>
-            <th>Target</th>
-            <th>Status</th>
-            <th>Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{FULL_WEIGHTED_BREAKDOWN_ROWS_MOM}}
-        </tbody>
-      </table>
-    </div>
+    <div class="table-scroll"><table>
+      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
+      <tbody>
+        {{FULL_WEIGHTED_BREAKDOWN_ROWS_MOM}}
+      </tbody>
+    </table></div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT_MOM}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
-    <div class="discussion">
+    <div class="discussion" style="margin-top:16px;">
       <strong>Table 2 verdict:</strong> {{VERDICT_COUNT_MOM}} of today's scoreable momentum indicators are flashing deceleration ({{VERDICT_PCT_MOM}}% of scored weight) — {{VERDICT_HEADLINE_MOM}}
+      <br><br>
       {{VERDICT_BODY_MOM}}
+      <br><br>
       Flashing this run: {{VERDICT_SHIFT_LIST_MOM}}.
       <div class="fine-print">
         <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> A leading/early-warning board with no veto power and, so far, no track record of its own — same caveats as the Cycle Bottom table above.
@@ -442,42 +533,32 @@
   </details>
 
   <div class="phase-divider">
-    <span class="phase-divider-label"><span class="phase-dot phase-dot-buy"></span>Cycle Bottom<span class="phase-dot phase-dot-sell"></span>Cycle Top</span>
+    <span class="phase-divider-label"><span class="phase-dot phase-dot-buy"></span> Bottom-side signals above · Top-side signals below <span class="phase-dot phase-dot-sell"></span></span>
   </div>
 
   <details class="section accent-sell" open>
     <summary class="section-head">
-      <div class="section-num">04</div>
-      <div class="section-title">Cycle Top Rank & Weight</div>
+      <div class="section-num">§5 · Weighted synthesis — top</div>
+      <div class="section-title">Cycle Top Rank &amp; Weight</div>
       <div class="section-sub">Every tracked top-side indicator, ranked by actual current weight, heaviest first — a genuinely separate weight pool from the Cycle Bottom table above, sharing machinery (leeway/sigma system, rolling-percentile thresholds) but not a shared pool, so each table can independently report its own phase. No Power Law row here — Power Law has no published top-side analog. Hover the <span class="tip-icon" style="display:inline-flex;">i</span> next to any name for methodology; <span class="anchor-icon">⚓</span> marks an indicator currently carrying real scoring weight. MVRV Z-Score, Puell Multiple, and Thermocap Multiple join the pool once their own rolling-percentile threshold has enough history (90+ days); Pi Cycle Top is deliberately display-only, not yet weighted.</div>
     </summary>
     {{SIGNAL_SUMMARY_BOX_TOP}}
     <div class="pie-wrap">
+      <div class="pie-caption">Each slice is an indicator's share of the top-side weighted verdict — colored in if it's currently a top signal, grey if not.</div>
       {{WEIGHT_PIE_SVG_TOP}}
-      <div class="pie-caption">Weight share of today's scoreable top-side pool.</div>
     </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Indicator</th>
-            <th>Reading</th>
-            <th>Weight</th>
-            <th>Target</th>
-            <th>Status</th>
-            <th>Source</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{FULL_WEIGHTED_BREAKDOWN_ROWS_TOP}}
-        </tbody>
-      </table>
-    </div>
+    <div class="table-scroll"><table>
+      <thead><tr><th style="width:5%">#</th><th style="width:23%">Indicator</th><th style="width:12%">Reading</th><th style="width:9%">Weight</th><th style="width:19%">Target</th><th style="width:17%">Status Today</th><th style="width:15%">Source</th></tr></thead>
+      <tbody>
+        {{FULL_WEIGHTED_BREAKDOWN_ROWS_TOP}}
+      </tbody>
+    </table></div>
     <div class="table-source-line">{{TOTAL_TRACKED_COUNT_TOP}} indicators tracked in total · weight % is share of the scoreable pool only, recalculated fresh each run</div>
-    <div class="discussion">
+    <div class="discussion" style="margin-top:16px;">
       <strong>Table 3 verdict:</strong> {{VERDICT_COUNT_TOP}} of today's scoreable top-side indicators are top-favorable ({{VERDICT_PCT_TOP}}% of scored weight) — {{VERDICT_HEADLINE_TOP}}
+      <br><br>
       {{VERDICT_BODY_TOP}}
+      <br><br>
       Flashing top-favorable this run: {{VERDICT_TOP_LIST_TOP}}.
       <div class="fine-print">
         <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> Same caveats as the Cycle Bottom table above.
@@ -487,32 +568,121 @@
 
   <details class="section" open>
     <summary class="section-head">
-      <div class="section-num">05</div>
+      <div class="section-num">§6 · Live — Polymarket Gamma API</div>
       <div class="section-title">Prediction Market</div>
-      <div class="section-sub">Live Polymarket odds on near-term Bitcoin price levels. Context only — never scored.</div>
+      <div class="section-sub">Crowd probability, not a forecast — deliberately not scored in §1. Hover for the caveat.</div>
     </summary>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Market</th>
-            <th>Current Odds</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>{{POLY_WEEKLY_QUESTION}}</td>
-            <td class="reading">{{POLY_WEEKLY_YES_LABEL}}: {{POLY_WEEKLY_YES_PCT}}%</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="table-scroll"><table>
+      <thead><tr><th style="width:14%">Horizon</th><th style="width:42%">Market Question</th><th style="width:16%">Yes Odds</th><th style="width:14%">Resolves</th><th style="width:14%">Volume</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="ind-name">Weekly
+            <span class="tip-wrap"><span class="tip-icon" tabindex="0">i</span><span class="tip-content">This is a live crowd probability, not a forecast — it moves with price rather than leading it, and has shown real overconfidence right at a threshold (a 91%-priced "$100k by November" market still resolved NO in 2024).</span></span>
+          </td>
+          <td>{{POLY_WEEKLY_QUESTION}}</td>
+          <td class="reading">{{POLY_WEEKLY_YES_LABEL}}: {{POLY_WEEKLY_YES_PCT}}%</td>
+          <td class="target">{{POLY_WEEKLY_DATE}}</td>
+          <td class="target">${{POLY_WEEKLY_VOLUME}}</td>
+        </tr>
+        <tr>
+          <td class="ind-name">Bi-weekly</td>
+          <td>{{POLY_BIWEEKLY_QUESTION}}</td>
+          <td class="reading">{{POLY_BIWEEKLY_YES_LABEL}}: {{POLY_BIWEEKLY_YES_PCT}}%</td>
+          <td class="target">{{POLY_BIWEEKLY_DATE}}</td>
+          <td class="target">${{POLY_BIWEEKLY_VOLUME}}</td>
+        </tr>
+        <tr>
+          <td class="ind-name">Monthly</td>
+          <td>{{POLY_MONTHLY_QUESTION}}</td>
+          <td class="reading">{{POLY_MONTHLY_YES_LABEL}}: {{POLY_MONTHLY_YES_PCT}}%</td>
+          <td class="target">{{POLY_MONTHLY_DATE}}</td>
+          <td class="target">${{POLY_MONTHLY_VOLUME}}</td>
+        </tr>
+        <tr>
+          <td class="ind-name">Quarterly</td>
+          <td>{{POLY_QUARTERLY_QUESTION}}</td>
+          <td class="reading">{{POLY_QUARTERLY_YES_LABEL}}: {{POLY_QUARTERLY_YES_PCT}}%</td>
+          <td class="target">{{POLY_QUARTERLY_DATE}}</td>
+          <td class="target">${{POLY_QUARTERLY_VOLUME}}</td>
+        </tr>
+        <tr>
+          <td class="ind-name">Yearly</td>
+          <td>{{POLY_YEARLY_QUESTION}}</td>
+          <td class="reading">{{POLY_YEARLY_YES_LABEL}}: {{POLY_YEARLY_YES_PCT}}%</td>
+          <td class="target">{{POLY_YEARLY_DATE}}</td>
+          <td class="target">${{POLY_YEARLY_VOLUME}}</td>
+        </tr>
+      </tbody>
+    </table></div>
+    <div class="table-source-line">Auto-matched daily to whichever live BTC market falls closest to each horizon · $25,000 minimum volume · "no match" shown honestly rather than forced</div>
+  </details>
+
+  <details class="section" open>
+    <summary class="section-head">
+      <div class="section-num">§7 · Discussion</div>
+      <div class="section-title">Discussion</div>
+    </summary>
+    <div class="discussion">
+      <strong>Where things stand (Cycle Bottom table):</strong> {{VERDICT_COUNT}} of today's scoreable indicators are buy-favorable ({{VERDICT_PCT}}% of scored weight) — {{VERDICT_HEADLINE}}. <strong>Power Law has not confirmed</strong> — nothing above substitutes for that. (The Momentum Shift table's own verdict is discussed inline in §4 above, and the Cycle Top table's in §5, since neither is yet weighted enough to warrant a second full discussion section here.)
+      <br><br>
+      {{VERDICT_BODY}}
+      <br><br>
+      Flashing buy this run: {{VERDICT_BUY_LIST}}.
+      <br><br>
+      {{DISCUSSION_EXTENDED_HTML}}
+      <div class="fine-print">
+        <strong>This is a mechanical tally, not financial advice or a price prediction.</strong> It cannot see your Power Law check, which overrides everything above. Past patterns are not guarantees of future price action.
+      </div>
+    </div>
+  </details>
+
+  <details class="section" open>
+    <summary class="section-head">
+      <div class="section-num">§8 · Free and Pro</div>
+      <div class="section-title">Keep the public board free</div>
+      <div class="section-sub">The daily dashboard stays public. Pro is an optional extra for people who want the longer archive, a short daily note, and a written guide. Checkout is not live yet.</div>
+    </summary>
+    <div class="pricing">
+      <p class="pricing-lead">This page is built from free public data and stays free to read. No account is required. Nothing here is a buy or sell instruction.</p>
+      <div class="pricing-grid">
+        <div class="price-card">
+          <div class="price-kicker">Free</div>
+          <div class="price-name">Public dashboard</div>
+          <div class="price-amount">$0 · no signup</div>
+          <ul>
+            <li>Core cycle indicators and today's weighted readings</li>
+            <li>The public history charts on this page, including the monthly jump</li>
+            <li>Power Law veto, tranches, and the daily discussion</li>
+            <li>Same honest caveats: free data, delayed feeds labeled, no advice</li>
+          </ul>
+        </div>
+        <div class="price-card price-pro">
+          <div class="price-kicker">Pro · optional</div>
+          <div class="price-name">Cycle Watch Pro</div>
+          <div class="price-amount">$12 / month · or $99 once</div>
+          <ul>
+            <li>Full scrollable verdict history back to inception</li>
+            <li>A short daily email, plus optional alerts when a board's weighted reading changes</li>
+            <li>Tier-4 context (200-week MA, funding, ETF flow) once those rows are live</li>
+            <li>A PDF guide to how the boards are scored</li>
+          </ul>
+          <div class="price-actions">
+            <a class="price-btn price-btn-primary" href="#pro-checkout-monthly">Pro monthly — checkout coming soon</a>
+            <a class="price-btn" href="#pro-checkout-once">Pro one-time — checkout coming soon</a>
+          </div>
+        </div>
+      </div>
+      <p class="pricing-note">Placeholder links only — checkout is not live. The full-history chart stays on this public page until paid access is actually wired. Paid checkout also stays off until the Coin Metrics Community feeds used for MVRV Z-Score, Puell Multiple, and Realized Price are replaced, because that source is licensed CC BY-NC 4.0 (non-commercial). No countdown, no locked public readings, no advice.</p>
     </div>
   </details>
 
   <footer>
-    <div>Built and maintained as a free, automated, public-data dashboard. Source: <a href="https://github.com/ymaillet8/btc-dashboard">ymaillet8/btc-dashboard</a></div>
-    <div class="manual-line">Coin Metrics Community data (CC BY-NC 4.0) is used for derived MVRV Z-Score, Puell, and Realized Price cross-checks. Values shown are modified by this dashboard.</div>
+    Rebuilt daily via GitHub Actions from BGeometrics, CoinGecko, Blockchain.com, Alternative.me, Polymarket, and Coin Metrics Community — free tiers, with source dates shown on the page.
+    {{CM_ATTRIBUTION}}
+    <div class="manual-line">Not automatable — no free source exists: <strong>Whale accumulation / exchange netflow</strong> (<a href="https://cryptoquant.com" target="_blank">CryptoQuant</a>).</div>
+    <div class="manual-line">Not financial advice. Source: <a href="https://github.com/ymaillet8/btc-dashboard">ymaillet8/btc-dashboard</a></div>
   </footer>
+
 </div>
 </body>
 </html>

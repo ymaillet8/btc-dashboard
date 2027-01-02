@@ -12,7 +12,8 @@ dashboard_template.html:
      Price, Puell Multiple, Reserve Risk, Thermocap Multiple, LTH-SOPR,
      Pi Cycle Bottom, % Supply in Loss, VDD Multiplier, aSOPR.
   2. CoinGecko public API — no key, no signup. Covers: Mayer Multiple and
-     Drawdown magnitude (both computed from 200+ days of price history).
+     Drawdown magnitude (both computed from 200+ days of price history),
+     plus display-only rotation context (BTC dominance, ETH/BTC, TOTAL2).
   3. Blockchain.com charts/stats API — no key, no signup. Covers:
      Price vs. Production Cost and Miner Capitulation Index (Hash Ribbons
      proxy), and feeds into NVT Golden Cross.
@@ -57,6 +58,7 @@ import calendar
 import json
 import math
 import os
+import time
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone, date, timedelta
@@ -115,9 +117,96 @@ def cache_lookup(cache, key):
         return None, None
 
 
-def cache_store(cache, key, value):
+def cache_store(cache, key, value, data_date=None):
+    """data_date: the data provider's OWN date stamp for this reading (e.g. BGeometrics'
+    "d"), kept next to the fetch timestamp so the page can show how old the data really is.
+    Optional and purely informational; nothing keys off it."""
     if value is not None:
-        cache[key] = {"value": value, "date": datetime.now(timezone.utc).isoformat()}
+        entry = {"value": value, "date": datetime.now(timezone.utc).isoformat()}
+        if data_date:
+            entry["data_date"] = data_date
+        cache[key] = entry
+
+
+def cache_data_date(cache, key):
+    """The stored provider data date for a cached reading, or None."""
+    entry = cache.get(key)
+    return entry.get("data_date") if isinstance(entry, dict) else None
+
+
+# ---------------------------------------------------------------------------
+# "Data as of" -- how old is each BGeometrics-sourced reading, really? Presentation only:
+# nothing here feeds history_append, thresholds, weights, tiers or the verdict.
+# ---------------------------------------------------------------------------
+AS_OF_WARN_DAYS = 2        # N > this -> warning style + banner
+
+# Tokens whose AS_OF is inherited from another token's fetch (derived readings).
+AS_OF_INHERITS = {"SUPPLY_LOSS": "SUPPLY_PROFIT", "ASOPR_EST": "SOPR", "MVRV_MOMENTUM": "MVRV_Z"}
+# Every BGeometrics-sourced reading shown in a table (fetched or derived).
+AS_OF_TOKENS = ("MVRV_Z", "REALIZED_PRICE", "PUELL", "RESERVE_RISK", "LTH_SOPR", "THERMOCAP", "NRPL",
+                "SUPPLY_PROFIT", "SOPR", "SUPPLY_LOSS", "ASOPR_EST", "MVRV_MOMENTUM",
+                "ACTIVE_ADDR_DEV", "PI_CYCLE_TOP")
+
+
+def run_date_utc():
+    return datetime.now(timezone.utc).date()
+
+
+def parse_data_date(value):
+    """'YYYY-MM-DD' (or an ISO datetime string) -> date; None if missing/unparseable."""
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def data_age_days(data_date, run_date=None):
+    """Age N = run date (UTC) minus the provider's data date, in whole days. None when the
+    stamp is missing/unparseable (never guessed)."""
+    d = parse_data_date(data_date)
+    if d is None:
+        return None
+    return ((run_date or run_date_utc()) - d).days
+
+
+def asof_caption_html(values, token, run_date=None):
+    """Small caption under a reading: 'as of YYYY-MM-DD (N days old)'. Warning style when
+    N > AS_OF_WARN_DAYS. Empty for tokens with no BGeometrics provenance and for BG tokens
+    with no reading."""
+    key = f"{token}_AS_OF"
+    if key not in values or values.get(token) is None:
+        return ""
+    stamp = values.get(key)
+    n = data_age_days(stamp, run_date)
+    if n is None:
+        return '<div class="asof asof-warn">as of unknown (no date stamp)</div>'
+    unit = "day" if n == 1 else "days"
+    cls = "asof asof-warn" if n > AS_OF_WARN_DAYS else "asof"
+    src = " &middot; Coin Metrics-derived" if values.get(f"{token}_SRC") == "CM" else ""
+    return f'<div class="{cls}">as of {parse_data_date(stamp).isoformat()} ({n} {unit} old){src}</div>'
+
+
+def data_age_banner_html(values, run_date=None):
+    """One banner when ANY BGeometrics series is more than AS_OF_WARN_DAYS old."""
+    ages = []
+    for tok in AS_OF_TOKENS:
+        if values.get(tok) is None or f"{tok}_AS_OF" not in values:
+            continue
+        n = data_age_days(values.get(f"{tok}_AS_OF"), run_date)
+        if n is not None and n > AS_OF_WARN_DAYS:
+            ages.append(n)
+    if not ages:
+        return ""
+    lo, hi = min(ages), max(ages)
+    days = f"{hi}" if lo == hi else f"{lo}-{hi}"
+    return (
+        '<div class="master" style="border-color:#4a3a14; margin-bottom:20px;">'
+        '<div class="master-top"><div><div class="master-label" style="color:var(--amber);">DATA FRESHNESS NOTICE</div>'
+        f'<div class="master-name">On-chain data from the free BGeometrics tier is {days} days delayed; '
+        'affected readings are marked.</div></div></div></div>'
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +246,7 @@ PERCENTILE_CUTOFF = 10      # bottom 10th percentile of trailing history = buy-f
 # changes. (730 hardcoded here, matching MVRV_ADAPTIVE_WINDOW_DAYS defined
 # further down -- can't reference that constant yet at this point in the
 # file, so keep the two in sync if either ever changes.)
-HISTORY_MAX_LEN_OVERRIDES = {"MVRV_Z": 730}
+HISTORY_MAX_LEN_OVERRIDES = {"MVRV_Z": 730, "MVRV_Z_CM": 730}
 
 
 def history_append(cache, key, value, date=None):
@@ -218,7 +307,7 @@ def history_append(cache, key, value, date=None):
 # VERDICT_PCT/VERDICT_PCT_MOM/VERDICT_PCT_TOP to on every real run. Feeds
 # build_verdict_trend_html()'s monthly SVG chart.
 # ---------------------------------------------------------------------------
-def verdict_history_append(cache, entry_date, cycle_bottom_pct, momentum_shift_pct, cycle_top_pct, source="live"):
+def verdict_history_append(cache, entry_date, cycle_bottom_pct, momentum_shift_pct, cycle_top_pct, source="live", data_source=None):
     """Appends one day's three weighted-verdict percentages to
     cache["VERDICT_HISTORY"]. Same same-day-replace dedup discipline as
     history_append() above (a second call for the same calendar day
@@ -244,6 +333,8 @@ def verdict_history_append(cache, entry_date, cycle_bottom_pct, momentum_shift_p
         "momentum_shift_pct": momentum_shift_pct, "cycle_top_pct": cycle_top_pct,
         "source": source,
     }
+    if data_source:       # optional provenance marker on NEW rows only (e.g. "cm-2026-11"); old rows untouched
+        entry["data_source"] = data_source
     if history and history[-1].get("date") == day:
         history[-1] = entry
     else:
@@ -312,7 +403,7 @@ MVRV_ADAPTIVE_PERCENTILE = 7.5      # midpoint of the requested 5th-10th percent
 
 
 def get_adaptive_mvrv_threshold(cache, percentile=MVRV_ADAPTIVE_PERCENTILE,
-                                 window_days=MVRV_ADAPTIVE_WINDOW_DAYS):
+                                 window_days=MVRV_ADAPTIVE_WINDOW_DAYS, hist_token="MVRV_Z"):
     """Returns (threshold, n_points): the `percentile`-th percentile of
     MVRV_Z's own trailing `window_days` of history, or (None, n_points) if
     fewer than MVRV_ADAPTIVE_MIN_DAYS points have accumulated yet -- same
@@ -322,7 +413,7 @@ def get_adaptive_mvrv_threshold(cache, percentile=MVRV_ADAPTIVE_PERCENTILE,
     generic BG_METRICS loop already populates every run -- zero extra API
     cost, identical in spirit to the Thermocap/NRPL rolling-percentile
     system, just its own window/gate per the reasoning above."""
-    values = cache.get("MVRV_Z__history", {}).get("values", [])
+    values = cache.get(f"{hist_token}__history", {}).get("values", [])
     n = len(values)
     if n < MVRV_ADAPTIVE_MIN_DAYS:
         return None, n
@@ -344,14 +435,14 @@ MVRV_MOMENTUM_MIN_DAYS = 365
 
 
 def get_mvrv_momentum_ma(cache, window_days=MVRV_MOMENTUM_WINDOW_DAYS,
-                          min_days=MVRV_MOMENTUM_MIN_DAYS):
+                          min_days=MVRV_MOMENTUM_MIN_DAYS, hist_token="MVRV_Z"):
     """Returns (trailing_365d_average, n_points), or (None, n_points) below
     the bootstrap gate. Reads the exact same "MVRV_Z__history" cache Table
     1/3 already populate every run -- zero extra API cost, zero new
     history series. Plain arithmetic mean (not a percentile) is the right
     tool here: this measures where today sits relative to its own recent
     trend, not where it ranks in a distribution."""
-    values = cache.get("MVRV_Z__history", {}).get("values", [])
+    values = cache.get(f"{hist_token}__history", {}).get("values", [])
     n = len(values)
     if n < min_days:
         return None, n
@@ -394,14 +485,14 @@ MVRV_MOMENTUM_TREND_LOOKBACK_DAYS = 30
 
 
 def get_mvrv_momentum_trend(cache, short_window=MVRV_MOMENTUM_TREND_SHORT_WINDOW_DAYS,
-                             lookback_days=MVRV_MOMENTUM_TREND_LOOKBACK_DAYS):
+                             lookback_days=MVRV_MOMENTUM_TREND_LOOKBACK_DAYS, hist_token="MVRV_Z"):
     """Returns (is_falling, today_avg, past_avg, n_points), or
     (None, None, None, n_points) below the bootstrap gate (needs
     short_window + lookback_days of accumulated history -- always
     satisfied well before get_mvrv_momentum_ma()'s own 365-day gate opens,
     so this never becomes the binding constraint in practice). Reads the
     same "MVRV_Z__history" cache -- zero extra API cost, zero new series."""
-    values = cache.get("MVRV_Z__history", {}).get("values", [])
+    values = cache.get(f"{hist_token}__history", {}).get("values", [])
     n = len(values)
     min_needed = short_window + lookback_days
     if n < min_needed:
@@ -412,7 +503,7 @@ def get_mvrv_momentum_trend(cache, short_window=MVRV_MOMENTUM_TREND_SHORT_WINDOW
     return today_avg < past_avg, today_avg, past_avg, n
 
 
-def classify_mvrv_momentum(cache, mvrv_val):
+def classify_mvrv_momentum(cache, mvrv_val, hist_token="MVRV_Z"):
     """Table 2's real MVRV Momentum status -- fires (buy-favorable) only
     when BOTH hold: (a) current MVRV Z-Score sits below its own trailing
     365-day MA (get_mvrv_momentum_ma(), the original level condition,
@@ -430,13 +521,13 @@ def classify_mvrv_momentum(cache, mvrv_val):
     (level condition already failed, or missing inputs) -- callers use
     them only for target/context text, never for the buy-favorable
     decision itself (that's fully captured in the returned css)."""
-    ma, ma_n = get_mvrv_momentum_ma(cache)
+    ma, ma_n = get_mvrv_momentum_ma(cache, hist_token=hist_token)
     if ma is None or mvrv_val is None:
         return None, None, ma, ma_n, None, None
-    level_label, level_css = status_pill(mvrv_val, "low", ma, cache=cache, token="MVRV_Z")
+    level_label, level_css = status_pill(mvrv_val, "low", ma, cache=cache, token=hist_token)
     if level_css not in ("st-strong-buy", "st-buy", "st-near"):
         return level_label, level_css, ma, ma_n, None, None
-    is_falling, today_avg, past_avg, trend_n = get_mvrv_momentum_trend(cache)
+    is_falling, today_avg, past_avg, trend_n = get_mvrv_momentum_trend(cache, hist_token=hist_token)
     if is_falling is None:
         needed = MVRV_MOMENTUM_TREND_SHORT_WINDOW_DAYS + MVRV_MOMENTUM_TREND_LOOKBACK_DAYS
         return f"BUILDING TREND HISTORY ({trend_n}/{needed} days)", "st-mid", ma, ma_n, None, None
@@ -480,6 +571,16 @@ def compute_stdev(values):
     return variance ** 0.5
 
 
+# Leeway (near-threshold band + STRONG BUY tier) sigma window. Every other indicator's array is already
+# capped at HISTORY_MAX_LEN (200) points, so its sigma is a ~200-day measure. The Coin Metrics MVRV Z array is
+# kept at 730 points (Table 3's percentile window and the shadow adaptive windows need them), so its leeway
+# sigma is explicitly limited to the last HISTORY_MAX_LEN points to match every other indicator; the 730-day
+# sigma was ~4x wider (0.90 vs 0.21) and would have widened the BORDERLINE band to +0.225 on a fixed 0.0 line.
+# Puell's CM array is already 200 points. Only affects these keys; Table 3 and the shadow windows read the
+# full arrays and are untouched.
+LEEWAY_WINDOW_OVERRIDES = {"MVRV_Z_CM": HISTORY_MAX_LEN, "PUELL_CM": HISTORY_MAX_LEN}
+
+
 def get_effective_sigma(cache, token, threshold):
     """Shared sigma source for both the leeway band and the strong-buy
     tier, so the two stay consistent rather than each having its own
@@ -499,6 +600,9 @@ def get_effective_sigma(cache, token, threshold):
     fewer than 3 days)."""
     hist_key = f"{token}__history"
     values = cache.get(hist_key, {}).get("values", [])
+    cap = LEEWAY_WINDOW_OVERRIDES.get(token)
+    if cap:
+        values = values[-cap:]
     n = len(values)
     if n >= NEAR_STDEV_MIN_DAYS:
         sigma = compute_stdev(values)
@@ -673,6 +777,282 @@ def _get_json(url, headers=None, timeout=15):
 
 
 # ---------------------------------------------------------------------------
+# Coin Metrics Community data -- PRIMARY (scoring) source for MVRV Z-Score, Puell Multiple and
+# Realized Price. Why: since ~11 Sep 2026 the free BGeometrics tier serves these three ~7 days late;
+# Coin Metrics is ~1 day behind (yesterday's complete UTC day). Keyless, CC BY-NC 4.0.
+# Coin Metrics' free tier has no CapRealUSD, so: realized cap = market cap / MVRV;
+# Z = (market cap - realized cap) / expanding population std of market cap (BGeometrics' own
+# definition, window unstated; expanding reproduces their 2026 values); realized price = realized
+# cap / supply; Puell = daily issuance USD / mean of trailing 365 days incl. today.
+#
+# Source separation: the CM values live in their OWN history arrays (MVRV_Z_CM__history, PUELL_CM__history,
+# REALIZED_PRICE_CM__history), rebuilt every run from the freshly fetched series with true data dates.
+# They are never mixed with the BGeometrics arrays (MVRV_Z__history keeps accumulating the BG
+# cross-check value; PUELL__history / REALIZED_PRICE__history are frozen). No fallback to BGeometrics
+# for scoring in either direction: if Coin Metrics fails, the cached CM reading is shown as STALE and
+# excluded from the verdict like any other STALE reading.
+# ---------------------------------------------------------------------------
+CM_BASE = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
+CM_METRICS = ("CapMVRVCur", "CapMrktCurUSD", "IssTotUSD", "SplyCur")
+CM_MAX_PAGES = 6                 # budget: at most ~6 requests per run
+CM_PAGE_GAP_SECONDS = 0.7        # free tier: 10 requests / 6 seconds
+CM_MAX_AGE_DAYS = 3              # latest row older than this -> unavailable (stale)
+CM_TOKENS = ("MVRV_Z", "PUELL", "REALIZED_PRICE")
+# scoring token -> its Coin Metrics history/cache key base (history key = f"{base}__history")
+CM_HIST_TOKENS = {"MVRV_Z": "MVRV_Z_CM", "PUELL": "PUELL_CM", "REALIZED_PRICE": "REALIZED_PRICE_CM"}
+CM_ATTRIBUTION = (
+    'Coin Metrics Community Data is the primary scoring source for MVRV Z-Score, '
+    'Puell Multiple, and Realized Price. Licensed '
+    '<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank">CC BY-NC 4.0</a>'
+    ' (non-commercial; source: coinmetrics.io). Values shown are derived and modified by this dashboard.'
+)
+
+# Feature flags, both OFF. While False:
+#  - the adaptive MVRV threshold never affects scoring or tranches (fixed <= 0.0 stays in force) even
+#    though >= 365 days of Coin Metrics history now exist; it is computed and logged in SHADOW only;
+#  - MVRV Momentum is not part of WEIGHT_MAP_MOMENTUM (display only, labelled shadow / not scored).
+# Turning either on is a deliberate, separate decision (see README, Known limitations).
+MVRV_ADAPTIVE_THRESHOLD_ACTIVE = False
+MVRV_MOMENTUM_LIVE = False
+
+# Cycle Top (Table 3) MVRV Z-Score threshold ceiling. PROVISIONAL, tuned to the Oct 2025 top: Coin Metrics Z
+# peaked at 2.53 on 6 Oct 2025 (BTC close high ~$124.8K). The rolling 90th percentile of the 730-point Coin
+# Metrics array was 2.71 on 14 Nov 2026 (the Nov 2024 - Feb 2025 peak sits inside that window), which would
+# have missed that top, so the threshold is min(percentile, this ceiling). Revisit once a final window
+# decision for the top-side percentile is made. Applies to the MVRV Z-Score Cycle Top row only.
+MVRV_Z_TOP_THRESHOLD_CEILING = 1.5
+
+
+def cap_top_threshold(token, threshold):
+    """Cycle Top threshold after the provisional MVRV Z ceiling (identity for every other token / None)."""
+    if token == "MVRV_Z" and threshold is not None:
+        return min(threshold, MVRV_Z_TOP_THRESHOLD_CEILING)
+    return threshold
+# Marker on NEW VERDICT_HISTORY rows only: scoring inputs for MVRV Z / Puell / Realized Price switched from
+# BGeometrics (~7 days old) to Coin Metrics (~1 day old) on this date. Old rows are never rewritten.
+CM_SOURCE_BREAK_MARKER = "cm-2026-11"
+SHADOW_WINDOWS = (("730", 730), ("1460", 1460), ("full", None))
+SHADOW_LOG_MAX = 400
+
+
+def cm_hist_token(token):
+    """History-array key base for a scoring token (Coin Metrics key for the three migrated tokens)."""
+    return CM_HIST_TOKENS.get(token, token)
+
+
+def fetch_coinmetrics_rows():
+    """Paged daily BTC history for CM_METRICS. Raises on any failure (caller degrades)."""
+    url = f"{CM_BASE}?assets=btc&metrics={','.join(CM_METRICS)}&frequency=1d&page_size=10000"
+    rows = []
+    for page in range(CM_MAX_PAGES):
+        data = _get_json(url, headers={"User-Agent": "btc-dashboard-bot/1.0"}, timeout=30)
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise ValueError("malformed Coin Metrics response")
+        rows.extend(data["data"])
+        url = data.get("next_page_url")
+        if not url:
+            return rows
+        time.sleep(CM_PAGE_GAP_SECONDS)
+    raise ValueError("Coin Metrics history exceeded page budget")
+
+
+def derive_coinmetrics_series(rows, run_date=None):
+    """rows -> {"MVRV_Z": {date: z}, "PUELL": {date: p}, "REALIZED_PRICE": {date: rp}, "latest": date}.
+    Raises ValueError('reason') on malformed rows, a missing metric, a stale latest row (older than
+    CM_MAX_AGE_DAYS) or too little history."""
+    run_date = run_date or run_date_utc()
+    recs = []
+    for r in rows:
+        try:
+            d = date.fromisoformat(str(r["time"])[:10])
+            recs.append((d, {k: (float(r[k]) if r.get(k) not in (None, "") else None) for k in CM_METRICS}))
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("malformed Coin Metrics row")
+    recs.sort(key=lambda t: t[0])
+    if not recs:
+        raise ValueError("no rows")
+    latest = recs[-1][0]
+    age = (run_date - latest).days
+    if age > CM_MAX_AGE_DAYS:
+        raise ValueError(f"stale: latest row {latest} is {age} days old")
+    n = sx = sx2 = 0.0
+    z, rp = {}, {}
+    for d, m in recs:
+        mc, mv, sp = m["CapMrktCurUSD"], m["CapMVRVCur"], m["SplyCur"]
+        if mc is None or not mv or not sp:
+            continue
+        n += 1
+        sx += mc
+        sx2 += mc * mc
+        if n < 30:
+            continue
+        sd = math.sqrt(max((sx2 - sx * sx / n) / n, 0.0))
+        if not sd:
+            continue
+        rc = mc / mv
+        z[d] = (mc - rc) / sd
+        rp[d] = rc / sp
+    iss = {d: m["IssTotUSD"] for d, m in recs if m["IssTotUSD"] is not None}
+    isd = sorted(iss)
+    puell = {}
+    run = 0.0
+    for i, d in enumerate(isd):
+        run += iss[d]
+        if i >= 365:
+            run -= iss[isd[i - 365]]
+        if i >= 364 and (d - isd[i - 364]).days == 364:
+            puell[d] = iss[d] / (run / 365)
+    for name, ser in (("MVRV/market cap/supply", z), ("issuance", puell)):
+        if latest not in ser:
+            raise ValueError(f"latest row {latest} lacks {name} (missing metric or history)")
+    if len(z) < MVRV_ADAPTIVE_MIN_DAYS:
+        raise ValueError(f"short history: {len(z)} days of Z")
+    return {"MVRV_Z": z, "PUELL": puell, "REALIZED_PRICE": rp, "latest": latest}
+
+
+def derive_coinmetrics_crosscheck(rows, run_date=None):
+    """Latest-day view of derive_coinmetrics_series(): {token: (value, 'YYYY-MM-DD')}."""
+    ser = derive_coinmetrics_series(rows, run_date)
+    d = ser["latest"].isoformat()
+    return {"MVRV_Z": (round(ser["MVRV_Z"][ser["latest"]], 3), d),
+            "PUELL": (round(ser["PUELL"][ser["latest"]], 3), d),
+            "REALIZED_PRICE": (round(ser["REALIZED_PRICE"][ser["latest"]]), d)}
+
+
+def rebuild_cm_history(cache, hist_token, series, round_to=6):
+    """(Re)build cache[f"{hist_token}__history"] from a {date: value} series with TRUE data dates, trimmed
+    to the length existing consumers expect. No run-date dedup, no accumulation: the array is a pure
+    function of the freshly fetched series."""
+    max_len = HISTORY_MAX_LEN_OVERRIDES.get(hist_token, HISTORY_MAX_LEN)
+    items = sorted(series.items())[-max_len:]
+    cache[f"{hist_token}__history"] = {
+        "values": [round(float(v), round_to) for _, v in items],
+        "dates": [d.isoformat() for d, _ in items],
+        "last_date": items[-1][0].isoformat() if items else None,
+        "source": "coinmetrics",
+    }
+
+
+def shadow_adaptive_thresholds(z_series, as_of, percentile=None):
+    """Walk-forward adaptive MVRV thresholds (trailing data up to as_of only) for each SHADOW_WINDOWS
+    window at the adaptive percentile. None per window while < MVRV_ADAPTIVE_MIN_DAYS points exist."""
+    percentile = MVRV_ADAPTIVE_PERCENTILE if percentile is None else percentile
+    vals = [z_series[d] for d in sorted(z_series) if d <= as_of]
+    out = {}
+    for label, win in SHADOW_WINDOWS:
+        if len(vals) < MVRV_ADAPTIVE_MIN_DAYS:
+            out[label] = None
+        else:
+            out[label] = compute_percentile(vals if win is None else vals[-win:], percentile)
+    return out
+
+
+_TIER_SHORT = {"st-strong-buy": "STRONG BUY", "st-buy": "BUY ZONE", "st-near": "BORDERLINE", "st-no": "NOT YET"}
+
+
+def cm_scoring_inputs(values, cache, run_date=None):
+    """Fetch Coin Metrics and set the PRIMARY scoring readings for MVRV Z, Puell and Realized Price.
+    Never raises. On failure uses the cached CM reading labelled STALE (data date shown) and never
+    falls back to BGeometrics."""
+    series = None
+    try:
+        series = derive_coinmetrics_series(fetch_coinmetrics_rows(), run_date)
+        values["CM_STATE"] = "ok"
+    except Exception as e:                                   # timeout, 429, bad JSON, stale, short history ...
+        values["CM_STATE"] = "unavailable"
+        print(f"  Coin Metrics unavailable ({e}); using cached Coin Metrics readings, labelled STALE")
+    values["CM_ATTRIBUTION"] = f'<div class="manual-line">Source: {CM_ATTRIBUTION}</div>' if series else ""
+    specs = {"MVRV_Z": ("low", 0.0, 4), "PUELL": ("low", 0.5, 4), "REALIZED_PRICE": (None, None, 2)}
+    for token, (direction, threshold, nd) in specs.items():
+        ht = cm_hist_token(token)
+        values[f"{token}_SRC"] = "CM"
+        if series:
+            latest = series["latest"]
+            ser = series[token]
+            val = round(ser[latest], nd)
+            rebuild_cm_history(cache, ht, ser)
+            cache_store(cache, ht, val, data_date=latest.isoformat())
+            values[token] = val
+            values[f"{token}_AS_OF"] = latest.isoformat()
+            if direction is not None:
+                label, css = status_pill(val, direction, threshold, cache=cache, token=ht)
+            else:
+                label, css = "CHECK", "st-mid"          # Realized Price status is set from spot in main()
+        else:
+            cached_val, cached_date = cache_lookup(cache, ht)
+            if cached_val is not None:
+                values[token] = cached_val
+                values[f"{token}_AS_OF"] = cache_data_date(cache, ht)
+                label, css = f"STALE ({cached_date})", "st-mid"
+            else:
+                values[token] = None
+                values[f"{token}_AS_OF"] = None
+                label, css = "CHECK", "st-mid"
+        values[f"{token}_STATUS_LABEL"] = label
+        values[f"{token}_STATUS_CLASS"] = css
+        values[f"{token}_TARGET"] = target_for(token)
+        print(f"  {token} (Coin Metrics, {values.get(token + '_AS_OF')}): {values[token]} -> {label}")
+    # SHADOW adaptive thresholds (never scored)
+    values["MVRV_Z_SHADOW"] = None
+    values["MVRV_Z_SHADOW_CAPTION"] = ""
+    if series:
+        z_now = series["MVRV_Z"][series["latest"]]
+        thr = shadow_adaptive_thresholds(series["MVRV_Z"], series["latest"])
+        stat = {}
+        for k, t in thr.items():
+            if t is None:
+                stat[k] = None
+            else:
+                stat[k] = _TIER_SHORT.get(status_pill(z_now, "low", t, cache=cache, token="MVRV_Z_CM")[1], "NOT YET")
+        values["MVRV_Z_SHADOW"] = {"z": round(z_now, 4), "thresholds": {k: (None if v is None else round(v, 4)) for k, v in thr.items()},
+                                   "statuses": stat, "data_date": series["latest"].isoformat()}
+        if thr.get("1460") is not None:
+            tip = "shadow, not scored. " + "; ".join(f"{k}d: {thr[k]:.2f} -> {stat[k].lower()}" if k != "full" else f"full: {thr[k]:.2f} -> {stat[k].lower()}" for k in thr if thr[k] is not None)
+            values["MVRV_Z_SHADOW_CAPTION"] = (f'<div class="xcheck" title="{tip}">adaptive, shadow, not scored: '
+                                               f'1460d = {thr["1460"]:.2f} -> {stat["1460"].lower()}</div>')
+    return series
+
+
+def record_shadow_log(cache, values, run_date=None):
+    """Append (or same-day replace) one SHADOW_LOG entry: date, Z, shadow thresholds, would-be statuses and
+    the MVRV Momentum would-be status. Observation only; nothing reads this to score."""
+    sh = values.get("MVRV_Z_SHADOW")
+    if not sh:
+        return
+    day = (run_date or run_date_utc()).isoformat()
+    entry = {"date": day, "data_date": sh["data_date"], "mvrv_z": sh["z"], "thresholds": sh["thresholds"],
+             "statuses": sh["statuses"],
+             "momentum_would_be": values.get("MVRV_MOMENTUM_SHADOW_LABEL")}
+    log = cache.setdefault("SHADOW_LOG", [])
+    if log and log[-1].get("date") == day:
+        log[-1] = entry
+    else:
+        log.append(entry)
+    del log[:-SHADOW_LOG_MAX]
+
+
+def crosscheck_caption_html(values, token):
+    """Table 1 secondary captions under the MVRV Z reading: the BGeometrics background cross-check
+    (informational) and the adaptive-threshold shadow line. Empty for every other token."""
+    if token != "MVRV_Z":
+        return ""
+    bg = values.get("MVRV_Z_BG")
+    if bg is None:
+        out = '<div class="xcheck">BGeometrics cross-check unavailable</div>'
+    else:
+        stamp = values.get("MVRV_Z_BG_AS_OF")
+        n = data_age_days(stamp)
+        when = f"as of {parse_data_date(stamp).isoformat()} ({n} {'day' if n == 1 else 'days'} old)" if n is not None else "as of unknown"
+        try:
+            shown = f"{float(bg):.2f}"
+        except (TypeError, ValueError):
+            shown = str(bg)
+        out = (f'<div class="xcheck">BGeometrics cross-check ({when}): {shown} '
+               f'<span class="xcheck-tag">informational, not scored</span></div>')
+    return out + (values.get("MVRV_Z_SHADOW_CAPTION") or "")
+
+
+# ---------------------------------------------------------------------------
 # 1. BGeometrics — 8 calls, safely under the 8/hour free cap
 # ---------------------------------------------------------------------------
 def _log_bg_rate_limit(slug, headers):
@@ -688,8 +1068,27 @@ def _log_bg_rate_limit(slug, headers):
               f"{remaining_day}/day remaining, hour resets in {reset_hour}s")
 
 
+def _bg_entry_data_date(entry):
+    """The provider's own date stamp for a BGeometrics row: "d" (or "date"); falls back to
+    unixTs (00:00 UTC of the stamped day). None when the row carries no usable stamp."""
+    if not isinstance(entry, dict):
+        return None
+    for k in ("d", "date"):
+        got = parse_data_date(entry.get(k))
+        if got:
+            return got.isoformat()
+    for k in ("unixTs", "unixts", "unix_ts"):
+        ts = entry.get(k)
+        try:
+            return datetime.fromtimestamp(float(ts), tz=timezone.utc).date().isoformat()
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
+    return None
+
+
 def fetch_bg_latest(slug):
-    """Fetch and unwrap the latest value for one metric.
+    """Fetch and unwrap the latest value for one metric. Returns (value, data_date):
+    data_date is the API row's own date stamp ("YYYY-MM-DD") or None when absent.
 
     Confirmed real response shape (per your live dashboard, Aug 2, 2026):
         [{"d": "2026-08-01", "unixTs": 1785542400, "mvrvZscore": 0.3471}]
@@ -716,16 +1115,16 @@ def fetch_bg_latest(slug):
             if isinstance(last, dict):
                 entry = last
             else:
-                return last  # bare value at the end of a plain list
+                return last, None  # bare value at the end of a plain list: no stamp available
         elif isinstance(data, dict):
             if "value" in data:
-                return data["value"]
+                return data["value"], _bg_entry_data_date(data)
             d = data.get("data")
             if isinstance(d, list) and d:
                 last = d[-1]
                 entry = last if isinstance(last, dict) else None
                 if entry is None:
-                    return last
+                    return last, None
             elif isinstance(d, dict):
                 entry = d
             else:
@@ -734,13 +1133,13 @@ def fetch_bg_latest(slug):
         if entry:
             for key, val in entry.items():
                 if key.lower() not in METADATA_KEYS:
-                    return val
+                    return val, _bg_entry_data_date(entry)
     except urllib.error.HTTPError as e:
         _log_bg_rate_limit(slug, e.headers)
         print(f"  ! {slug}: HTTP {e.code} — {e.reason}")
     except Exception as e:
         print(f"  ! {slug}: failed — {e}")
-    return None
+    return None, None
 
 
 # ---------------------------------------------------------------------------
@@ -763,8 +1162,8 @@ def fetch_bg_latest(slug):
 # verified against a known historical crossover before shipping.
 # ---------------------------------------------------------------------------
 def fetch_pi_cycle_latest():
-    """Latest day's (piSma111, piSma350x2) from BGeometrics' pi-cycle feed,
-    or (None, None) on any fetch/parse failure."""
+    """Latest day's (piSma111, piSma350x2, data_date) from BGeometrics' pi-cycle feed,
+    or (None, None, None) on any fetch/parse failure. data_date = the row's own stamp or None."""
     url = f"{BG_BASE}/pi-cycle"
     try:
         data = _get_json(url, headers={
@@ -777,12 +1176,12 @@ def fetch_pi_cycle_latest():
                 sma111 = last.get("piSma111")
                 sma350x2 = last.get("piSma350x2")
                 if sma111 is not None and sma350x2 is not None:
-                    return float(sma111), float(sma350x2)
+                    return float(sma111), float(sma350x2), _bg_entry_data_date(last)
     except urllib.error.HTTPError as e:
         print(f"  ! pi-cycle: HTTP {e.code} — {e.reason}")
     except Exception as e:
         print(f"  ! pi-cycle: failed — {e}")
-    return None, None
+    return None, None, None
 
 
 # ---------------------------------------------------------------------------
@@ -1858,11 +2257,11 @@ TOOLTIP_TEXT = {
     "REALIZED_PRICE": 'Average cost basis of every coin. <strong>Not counted in the weighted verdict</strong> — mathematically the un-normalized version of MVRV Z-Score (spot ÷ realized price IS the MVRV ratio), so scoring both would double-count one signal.',
     "PUELL": 'Daily miner issuance value vs. its 365-day average. Ties valuation to real mining economics — genuinely independent from the on-chain price-ratio cluster above.',
     "RESERVE_RISK": 'Price relative to long-term holder conviction (accumulated coin-days vs. price). Thinner public track record than MVRV/Puell, hence a discounted weight.',
-    "LTH_SOPR": 'Long-term holders spending at profit (&gt;1) or loss (&lt;1). A behavioral confirmation signal — tends to lag the actual low rather than lead it.',
+    "LTH_SOPR": 'Long-term holders spending at profit (&gt;1) or loss (&lt;1). A behavioral confirmation signal — tends to lag the actual low rather than lead it. No free source fresher than the BGeometrics free tier was found (Nov 2026); readings can be up to ~7 days old, see the age caption.',
     "THERMOCAP": 'Market cap vs. cumulative miner revenue ever paid. No globally-agreed fixed threshold exists, so this computes its own: the bottom 10th percentile of its own trailing daily history, once at least 90 days have accumulated. Self-normalizing rather than anchored to an older market — see README for the research behind this. Scored at reduced (Tier 3) weight until then.',
-    "NRPL": 'Net Realized P&amp;L in BTC — realized profit minus realized loss; deeply negative means capitulation dominates. No fixed published threshold exists, so this computes its own: the bottom 10th percentile of its own trailing daily history, once at least 90 days have accumulated. Self-normalizing rather than anchored to an older, smaller network — see README. Scored at reduced (Tier 3) weight until then.',
+    "NRPL": 'Net Realized P&amp;L in BTC — realized profit minus realized loss; deeply negative means capitulation dominates. No fixed published threshold exists, so this computes its own: the bottom 10th percentile of its own trailing daily history, once at least 90 days have accumulated. Self-normalizing rather than anchored to an older, smaller network — see README. Scored at reduced (Tier 3) weight until then. No free source fresher than the BGeometrics free tier was found (Nov 2026); readings can be up to ~7 days old, see the age caption.',
     "SUPPLY_LOSS": 'Share of circulating BTC below cost basis (derived: 100 − Supply in Profit). The metric this whole project started from.',
-    "ASOPR_EST": 'SOPR with the ~1.0-ratio "under 1hr" volume mathematically de-diluted out — derived from Glassnode\'s own published mechanism, not a raw substitute for the real metric.',
+    "ASOPR_EST": 'SOPR with the ~1.0-ratio "under 1hr" volume mathematically de-diluted out — derived from Glassnode\'s own published mechanism, not a raw substitute for the real metric. No free source fresher than the BGeometrics free tier was found (Nov 2026); readings can be up to ~7 days old, see the age caption.',
     "PROD_COST": 'Live hashrate/difficulty × Cambridge CBECI\'s $0.05/kWh assumption + 20 J/TH blended efficiency. Reads lower than "all-in" bank headlines (e.g. JPMorgan\'s ~$78K), which add hardware depreciation — different scope, not a contradiction.',
     "MAYER": 'Price ÷ 200-day moving average. Simple, blunt, generic across any asset — lowest weight tier for that reason.',
     "DRAWDOWN": "% below all-time high ($126,296, Oct 2025). Buy-favorable at or beyond -77% (the shallow edge of the past-cycle-bottom analog range). <strong>Not weighted</strong> — an analog-based threshold, not a mathematically-derived one, so it gets a real live status but no scoring weight.",
@@ -2269,6 +2668,7 @@ def build_full_weighted_breakdown(values, cache):
         else:
             reading_val = values.get(token)
             reading_val = "\u2014" if reading_val is None else reading_val
+        reading_val = f"{reading_val}{asof_caption_html(values, token)}{crosscheck_caption_html(values, token)}"
 
         caveat = NAME_CAVEAT.get(token, "")
         caveat_html = f' <span class="caveat">{caveat}</span>' if caveat else ""
@@ -2385,6 +2785,7 @@ def build_full_weighted_breakdown_top(values, cache):
         else:
             reading_val = values.get(token)
             reading_val = "—" if reading_val is None else reading_val
+        reading_val = f"{reading_val}{asof_caption_html(values, token)}"
 
         caveat = NAME_CAVEAT.get(token, "")
         caveat_html = f' <span class="caveat">{caveat}</span>' if caveat else ""
@@ -2452,8 +2853,8 @@ def build_full_weighted_breakdown_top(values, cache):
 # reads as fired at a glance); everything else (st-no/st-mid/st-watch)
 # falls back to muted grey -- deliberately not enumerated per-class,
 # since "not currently fired" should look the same regardless of why.
-PIE_COLOR_MAP = {"st-strong-buy": "#1fae63", "st-buy": "#3ddc9a", "st-near": "#6ba9fa"}
-PIE_GREY = "#3a4150"
+PIE_COLOR_MAP = {"st-strong-buy": "#5eae82", "st-buy": "#7dcea0", "st-near": "#8fb4d6"}
+PIE_GREY = "#3d4654"
 
 
 def build_weight_pie_svg(values):
@@ -2502,15 +2903,16 @@ def build_weight_pie_svg(values):
 
 
 # ---------------------------------------------------------------------------
-# Persistent weighted-verdict trend chart — one self-contained SVG line-
-# chart panel per calendar month found in cache["VERDICT_HISTORY"], wrapped
-# in a click-through Previous/Next navigator (the page's first and only use
-# of JavaScript, kept deliberately minimal: pure show/hide + button
-# disabling, no framework, no external library). New months get their own
-# panel automatically the first time an entry for that month appears in
+# Persistent weighted-verdict trend chart — a full-history continuous SVG
+# (every day from the earliest VERDICT_HISTORY entry through the latest)
+# plus one self-contained SVG line-chart panel per calendar month, wrapped
+# in a click-through Previous/Next navigator. The page's JavaScript stays
+# deliberately minimal: monthly show/hide, and scrolling the full-history
+# chart to the latest day on load. New months get their own panel
+# automatically the first time an entry for that month appears in
 # VERDICT_HISTORY — nothing here is hardcoded to June/July.
 # ---------------------------------------------------------------------------
-VERDICT_TREND_COLORS = {"cycle_bottom_pct": "#3ddc9a", "momentum_shift_pct": "#6ba9fa", "cycle_top_pct": "#ff6b6b"}
+VERDICT_TREND_COLORS = {"cycle_bottom_pct": "#7dcea0", "momentum_shift_pct": "#8fb4d6", "cycle_top_pct": "#e08a8a"}
 VERDICT_TREND_LABELS = {"cycle_bottom_pct": "Cycle Bottom", "momentum_shift_pct": "Momentum Shift", "cycle_top_pct": "Cycle Top"}
 VERDICT_TREND_SERIES = ("cycle_bottom_pct", "momentum_shift_pct", "cycle_top_pct")
 # Staggered per-series marker radius (drawn in VERDICT_TREND_SERIES order,
@@ -2524,9 +2926,12 @@ VERDICT_TREND_SERIES = ("cycle_bottom_pct", "momentum_shift_pct", "cycle_top_pct
 # larger across the board than the original flat 2.4 (a lone point in an
 # otherwise-empty month was too easy to mistake for nothing there).
 VERDICT_TREND_MARKER_RADIUS = {"cycle_bottom_pct": 5.0, "momentum_shift_pct": 3.8, "cycle_top_pct": 2.8}
-VERDICT_TREND_MARKER_STROKE = "#0a0c10"  # matches --bg -- same cutout-ring technique build_weight_pie_svg() already uses (stroke:var(--bg)) to keep adjacent/overlapping shapes visually separated
+VERDICT_TREND_MARKER_STROKE = "#10141a"  # matches --bg -- same cutout-ring technique build_weight_pie_svg() already uses (stroke:var(--bg)) to keep adjacent/overlapping shapes visually separated
+VERDICT_TREND_GRID = "#2a313c"
+VERDICT_TREND_AXIS = "#7b8696"
 _MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August",
                 "September", "October", "November", "December")
+_MONTH_SHORT = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def _verdict_trend_month_svg(year, month, day_values):
@@ -2556,17 +2961,17 @@ def _verdict_trend_month_svg(year, month, day_values):
     for pct in (0, 25, 50, 75, 100):
         gy = y_of(pct)
         svg.append(f'<line x1="{left}" y1="{gy:.1f}" x2="{width-right}" y2="{gy:.1f}" '
-                    f'stroke="#242a33" stroke-width="1"/>')
-        svg.append(f'<text x="{left-8}" y="{gy+4:.1f}" text-anchor="end" font-size="10" fill="#636e80">{pct}%</text>')
+                    f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+        svg.append(f'<text x="{left-8}" y="{gy+4:.1f}" text-anchor="end" font-size="10" fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
 
     # X-axis day ticks: day 1, every 5th day, and the last day of the month
     tick_days = sorted(set([1] + list(range(5, days_in_month, 5)) + [days_in_month]))
     for d in tick_days:
         tx = x_of(d)
         svg.append(f'<text x="{tx:.1f}" y="{height-bottom+16}" text-anchor="middle" font-size="10" '
-                    f'fill="#636e80">{d}</text>')
+                    f'fill="{VERDICT_TREND_AXIS}">{d}</text>')
     svg.append(f'<line x1="{left}" y1="{height-bottom:.1f}" x2="{width-right}" y2="{height-bottom:.1f}" '
-                f'stroke="#242a33" stroke-width="1"/>')
+                f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
 
     # Three series: broken-path line + small markers at each real reading.
     # Markers use a staggered radius + a thin background-colored stroke
@@ -2598,31 +3003,147 @@ def _verdict_trend_month_svg(year, month, day_values):
     return "".join(svg)
 
 
-def build_verdict_trend_html(cache):
-    """Groups cache["VERDICT_HISTORY"] by calendar month and renders one
-    click-through panel per month (see _verdict_trend_month_svg() for a
-    single panel), wrapped in Previous/Next navigation. Defaults to
-    showing the MOST RECENT month with data (so a freshly-started August
-    panel with just a few real days shows first, not June). Entirely
-    self-contained: the only <script> tag this page has, deliberately
-    minimal (show/hide one panel at a time + disable the boundary button —
-    no framework, no external library, matching how sparingly JS is used
-    everywhere else on this page, which is to say not at all until now)."""
-    history = cache.get("VERDICT_HISTORY", [])
-    if not history:
-        return '<div class="verdict-trend-empty">No verdict history accumulated yet — this fills in day by day.</div>'
-
-    months = {}  # "YYYY-MM" -> {day_of_month: {series_key: pct}}
+def _verdict_history_rows(history):
+    """Parse VERDICT_HISTORY into chronological (date, series-dict) rows.
+    Malformed dates are skipped rather than guessed."""
+    rows = []
     for entry in sorted(history, key=lambda e: e.get("date", "")):
         d_str = entry.get("date")
         if not d_str:
             continue
         try:
             y, m, day = int(d_str[0:4]), int(d_str[5:7]), int(d_str[8:10])
+            dt = date(y, m, day)
         except (ValueError, IndexError):
             continue
-        month_key = f"{y:04d}-{m:02d}"
-        months.setdefault(month_key, {})[day] = {k: entry.get(k) for k in VERDICT_TREND_SERIES}
+        rows.append((dt, {k: entry.get(k) for k in VERDICT_TREND_SERIES}))
+    return rows
+
+
+def _format_chart_date(dt):
+    return f"{dt.day} {_MONTH_SHORT[dt.month - 1]} {dt.year}"
+
+
+def _verdict_trend_full_svg(rows):
+    """One continuous chart covering every stored verdict day. Width grows
+    with the series so the SVG stays readable inside a horizontal scroller
+    instead of compressing months into a single viewport. Daily markers
+    are omitted here (they collide once the series is longer than a
+    month); the latest point of each series is marked so 'now' is obvious.
+    A missing reading still breaks the line rather than interpolating."""
+    n = len(rows)
+    px_per_day = 9
+    # Y-axis labels live in a separate sticky SVG, so the scrolling plot
+    # only needs a small left pad. Gridlines stay on this SVG.
+    left, right, top, bottom = 10, 28, 22, 52
+    plot_w = max(680, max(n - 1, 1) * px_per_day)
+    width, height = left + plot_w + right, 348
+    plot_h = height - top - bottom
+
+    def x_of(i):
+        if n <= 1:
+            return left + plot_w / 2
+        return left + i / (n - 1) * plot_w
+
+    def y_of(pct):
+        return top + (100 - pct) / 100 * plot_h
+
+    start_label = _format_chart_date(rows[0][0])
+    end_label = _format_chart_date(rows[-1][0])
+    svg = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" '
+           f'aria-label="Full weighted verdict history from {start_label} to {end_label}">']
+
+    for pct in (0, 25, 50, 75, 100):
+        gy = y_of(pct)
+        svg.append(f'<line x1="{left}" y1="{gy:.1f}" x2="{width - right}" y2="{gy:.1f}" '
+                    f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+
+    # Month boundaries + first-of-month labels, plus explicit start/end dates.
+    labeled = set()
+    for i, (dt, _vals) in enumerate(rows):
+        if dt.day == 1 or i == 0:
+            tx = x_of(i)
+            svg.append(f'<line x1="{tx:.1f}" y1="{top}" x2="{tx:.1f}" y2="{height - bottom}" '
+                        f'stroke="{VERDICT_TREND_GRID}" stroke-width="1" stroke-dasharray="3 4"/>')
+            label = f"1 {_MONTH_SHORT[dt.month - 1]}" if dt.day == 1 else _format_chart_date(dt)
+            svg.append(f'<text x="{tx:.1f}" y="{height - bottom + 18}" text-anchor="middle" font-size="11" '
+                        f'fill="{VERDICT_TREND_AXIS}">{label}</text>')
+            labeled.add(i)
+    if (n - 1) not in labeled:
+        tx = x_of(n - 1)
+        svg.append(f'<text x="{tx:.1f}" y="{height - bottom + 18}" text-anchor="end" font-size="11" '
+                    f'fill="{VERDICT_TREND_AXIS}">{end_label}</text>')
+    svg.append(f'<line x1="{left}" y1="{height - bottom:.1f}" x2="{width - right}" y2="{height - bottom:.1f}" '
+                f'stroke="{VERDICT_TREND_GRID}" stroke-width="1"/>')
+    svg.append(f'<text x="{left}" y="{height - 10}" text-anchor="start" font-size="11" '
+                f'fill="{VERDICT_TREND_AXIS}">Start · {start_label}</text>')
+    svg.append(f'<text x="{width - right}" y="{height - 10}" text-anchor="end" font-size="11" '
+                f'fill="{VERDICT_TREND_AXIS}">Latest · {end_label}</text>')
+
+    for series_key in VERDICT_TREND_SERIES:
+        color = VERDICT_TREND_COLORS[series_key]
+        radius = VERDICT_TREND_MARKER_RADIUS[series_key]
+        d_parts = []
+        pen_down = False
+        last_point = None
+        for i, (dt, vals) in enumerate(rows):
+            v = vals.get(series_key)
+            if v is None:
+                pen_down = False
+                continue
+            px, py = x_of(i), y_of(v)
+            d_parts.append(f"{'L' if pen_down else 'M'} {px:.1f} {py:.1f}")
+            last_point = (px, py, dt, v)
+            pen_down = True
+        if d_parts:
+            svg.append(f'<path d="{" ".join(d_parts)}" fill="none" stroke="{color}" stroke-width="2.2" '
+                        f'stroke-linejoin="round" stroke-linecap="round"/>')
+        if last_point:
+            px, py, dt, v = last_point
+            svg.append(
+                f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{radius}" fill="{color}" '
+                f'stroke="{VERDICT_TREND_MARKER_STROKE}" stroke-width="1"><title>'
+                f'{_format_chart_date(dt)}: {VERDICT_TREND_LABELS[series_key]} {v}%</title></circle>'
+            )
+
+    svg.append("</svg>")
+    return "".join(svg)
+
+
+def _verdict_trend_yaxis_svg(height=348, top=22, bottom=52):
+    """Fixed 0-100% labels that stay visible while the full-history plot
+    scrolls. Heights match _verdict_trend_full_svg()."""
+    width = 44
+    plot_h = height - top - bottom
+
+    def y_of(pct):
+        return top + (100 - pct) / 100 * plot_h
+
+    svg = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" aria-hidden="true">']
+    for pct in (0, 25, 50, 75, 100):
+        gy = y_of(pct)
+        svg.append(f'<text x="{width - 6}" y="{gy + 4:.1f}" text-anchor="end" font-size="11" '
+                    f'fill="{VERDICT_TREND_AXIS}">{pct}%</text>')
+    svg.append("</svg>")
+    return "".join(svg)
+
+
+def build_verdict_trend_html(cache):
+    """Renders the full-history continuous chart, then the monthly
+    click-through panels as a quick-jump. Defaults the monthly view to
+    the MOST RECENT month with data. The full-history scroller is set to
+    show the latest days on load; earlier history is reached by scrolling
+    left. JavaScript stays minimal: monthly show/hide, and one scroll-to-
+    end on the full-history container."""
+    history = cache.get("VERDICT_HISTORY", [])
+    rows = _verdict_history_rows(history)
+    if not rows:
+        return '<div class="verdict-trend-empty">No verdict history accumulated yet — this fills in day by day.</div>'
+
+    months = {}  # "YYYY-MM" -> {day_of_month: {series_key: pct}}
+    for dt, vals in rows:
+        month_key = f"{dt.year:04d}-{dt.month:02d}"
+        months.setdefault(month_key, {})[dt.day] = vals
 
     month_keys = sorted(months.keys())  # chronological, earliest first
     panels = []
@@ -2642,15 +3163,39 @@ def build_verdict_trend_html(cache):
     )
     last_i = len(month_keys) - 1
     initial_label = f"{_MONTH_NAMES[int(month_keys[-1][5:7])-1]} {month_keys[-1][0:4]}"
+    start_label = _format_chart_date(rows[0][0])
+    end_label = _format_chart_date(rows[-1][0])
+    full_svg = _verdict_trend_full_svg(rows)
+    yaxis_svg = _verdict_trend_yaxis_svg()
 
     return f'''<div class="verdict-trend">
-      <div class="verdict-nav">
-        <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Previous Month</button>
-        <span class="verdict-month-label" id="verdict-month-label">{initial_label}</span>
-        <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next Month ▶</button>
+      <div class="verdict-full">
+        <div class="verdict-full-head">
+          <div>
+            <div class="verdict-full-kicker">Full history</div>
+            <div class="verdict-full-title">Weighted verdict since inception</div>
+          </div>
+          <div class="verdict-full-range">{start_label} → {end_label} · {len(rows)} days</div>
+        </div>
+        <p class="verdict-full-hint">Scroll sideways to move from the latest reading back to {start_label}. Month markers sit on the first of each month.</p>
+        <div class="verdict-full-chart">
+          <div class="verdict-full-yaxis">{yaxis_svg}</div>
+          <div class="verdict-full-scroll" id="verdict-full-scroll" tabindex="0" role="region" aria-label="Scrollable full verdict history from {start_label} to {end_label}">
+            {full_svg}
+          </div>
+        </div>
+        <div class="verdict-legend">{legend}</div>
       </div>
-      <div class="verdict-panels">{"".join(panels)}</div>
-      <div class="verdict-legend">{legend}</div>
+      <div class="verdict-month-jump">
+        <div class="verdict-month-jump-label">Jump by month</div>
+        <div class="verdict-nav">
+          <button type="button" id="verdict-prev" onclick="verdictTrendNav(-1)" {"disabled" if last_i <= 0 else ""}>◀ Prev</button>
+          <span class="verdict-month-label" id="verdict-month-label">{initial_label}</span>
+          <button type="button" id="verdict-next" onclick="verdictTrendNav(1)" disabled>Next ▶</button>
+        </div>
+        <div class="verdict-panels">{"".join(panels)}</div>
+        <div class="verdict-legend">{legend}</div>
+      </div>
       <script>
         var verdictTrendIndex = {last_i};
         var verdictTrendCount = {len(month_keys)};
@@ -2670,6 +3215,10 @@ def build_verdict_trend_html(cache):
           verdictTrendIndex = next;
           verdictTrendShow(verdictTrendIndex);
         }}
+        (function () {{
+          var scroller = document.getElementById('verdict-full-scroll');
+          if (scroller) {{ scroller.scrollLeft = scroller.scrollWidth; }}
+        }})();
       </script>
     </div>'''
 
@@ -2937,12 +3486,14 @@ def _compute_tranche_data(values, cache):
     # live yet, else the same fixed 0.0 fallback the rest of the page is
     # using today — always the SAME threshold actually in effect, not a
     # second, disconnected copy of the logic) + Puell Multiple.
-    mvrv_thr, _mvrv_n = get_adaptive_mvrv_threshold(cache)
+    mvrv_thr = None
+    if MVRV_ADAPTIVE_THRESHOLD_ACTIVE:
+        mvrv_thr, _mvrv_n = get_adaptive_mvrv_threshold(cache, hist_token=cm_hist_token("MVRV_Z"))
     if mvrv_thr is None:
         mvrv_thr = BG_METRICS["MVRV_Z"][2]
     puell_dir, puell_thr = BG_METRICS["PUELL"][1], BG_METRICS["PUELL"][2]
-    mvrv_days = (consecutive_buy_days(cache, "MVRV_Z", "low", mvrv_thr) or 0) if mvrv_thr is not None else 0
-    puell_days = (consecutive_buy_days(cache, "PUELL", puell_dir, puell_thr) or 0) if puell_thr is not None else 0
+    mvrv_days = (consecutive_buy_days(cache, cm_hist_token("MVRV_Z"), "low", mvrv_thr) or 0) if mvrv_thr is not None else 0
+    puell_days = (consecutive_buy_days(cache, cm_hist_token("PUELL"), puell_dir, puell_thr) or 0) if puell_thr is not None else 0
 
     # Tranche 3 — All Clear: Hash Ribbons flipping from CAPITULATION to its
     # recovery/BUY SIGNAL state. Categorical, not threshold-based, so this
@@ -3078,11 +3629,14 @@ def build_tranche_checklist_html(tranche_data):
 # ---------------------------------------------------------------------------
 # MVRV-Z / Price bullish divergence -- a confirming/context signal, NOT a
 # weighted indicator (never added to WEIGHT_MAP, _ALL_TRACKED_TOKENS, or
-# either pie chart, per spec). Detects the pattern that preceded the actual
-# Nov 2022 bottom: price made a LOWER low than its prior swing low, but
-# MVRV Z-Score made a HIGHER low (-1.36 vs. the June 2022 -2.53 low) --
-# i.e. the price washout wasn't matched by an equally deep on-chain
-# capitulation, a classic bullish-divergence setup.
+# either pie chart, per spec). Detects a classic bullish-divergence setup:
+# price makes a LOWER low than its prior swing low, but MVRV Z-Score makes a
+# HIGHER low -- i.e. the price washout isn't matched by an equally deep
+# on-chain capitulation. NOTE: this pattern is NOT verified against the
+# Nov 2022 bottom. Z recomputed from Coin Metrics data (MVRV and market cap,
+# expanding-window sigma) was -0.25 at the 18 Jun 2022 price low ($19,014) and
+# -0.36 at the 9 Nov 2022 low ($15,758): a LOWER Z low, not a higher one. The
+# earlier "-1.36 vs -2.53" figures could not be reproduced from any source.
 #
 # Local-minimum definition: standard swing-low detection -- a day counts as
 # a local minimum if its price is the lowest value in the +/-swing_window
@@ -3143,7 +3697,7 @@ def _nearest_dated_history_value(dates, values, target_date, tolerance_days):
 
 def detect_mvrv_price_divergence(cache, dated_price_history,
                                   lookback_days=MVRV_DIVERGENCE_LOOKBACK_DAYS,
-                                  swing_window=MVRV_DIVERGENCE_SWING_WINDOW):
+                                  swing_window=MVRV_DIVERGENCE_SWING_WINDOW, hist_token="MVRV_Z"):
     """Returns a dict describing the divergence check -- always includes
     "available" (bool); when True, also "divergence" (bool) and "point1"/
     "point2" (each (date, price, z_score)); when False, "reason" (str)
@@ -3161,7 +3715,7 @@ def detect_mvrv_price_divergence(cache, dated_price_history,
         }
     first_min, second_min = minima[-2], minima[-1]
 
-    mvrv_hist = cache.get("MVRV_Z__history", {})
+    mvrv_hist = cache.get(f"{hist_token}__history", {})
     mvrv_dates, mvrv_values = mvrv_hist.get("dates", []), mvrv_hist.get("values", [])
     z1 = _nearest_dated_history_value(mvrv_dates, mvrv_values, first_min[0], MVRV_DIVERGENCE_DATE_TOLERANCE_DAYS)
     z2 = _nearest_dated_history_value(mvrv_dates, mvrv_values, second_min[0], MVRV_DIVERGENCE_DATE_TOLERANCE_DAYS)
@@ -3187,9 +3741,11 @@ def build_divergence_card_html(result):
     status, the two comparison points (date/price/Z-score), one-line
     explainer. Never touches WEIGHT_MAP or either pie chart -- context
     only, per spec."""
-    explainer = ("Price making a lower low while MVRV Z-Score makes a higher low is the pattern that "
-                 "preceded the actual Nov 2022 bottom (price lower low, but Z-Score -1.36 vs. the June "
-                 "2022 -2.53 low) — the price washout not matched by equally deep on-chain capitulation.")
+    explainer = ("Price making a lower low while MVRV Z-Score makes a higher low is a classic bullish-"
+                 "divergence setup — the price washout not matched by equally deep on-chain capitulation. "
+                 "It is not a verified bottom signal: around the 2022 lows, Z recomputed from Coin Metrics "
+                 "data was about -0.25 at the June 2022 price low and -0.36 at the Nov 2022 low, a lower "
+                 "Z low rather than a higher one.")
 
     def _point_html(label, point):
         if point is None:
@@ -3388,8 +3944,8 @@ def build_discussion_extended_html(verdict, tranche_data, divergence_result):
     elif divergence_detected:
         divergence_para = (
             '<strong>3. Divergence picture:</strong> A bullish MVRV-Z / price divergence has been detected — '
-            'price made a lower low while MVRV Z-Score made a higher low, the pattern that preceded the '
-            'actual Nov 2022 bottom.'
+            'price made a lower low while MVRV Z-Score made a higher low, a classic bullish-divergence '
+            'setup (not verified against the 2022 lows).'
         )
     else:
         divergence_para = (
@@ -3565,6 +4121,7 @@ def build_full_weighted_breakdown_momentum(values, cache):
         else:
             reading_val = values.get(token)
             reading_val = "—" if reading_val is None else reading_val
+        reading_val = f"{reading_val}{asof_caption_html(values, token)}"
 
         caveat = NAME_CAVEAT.get(token, "")
         caveat_html = f' <span class="caveat">{caveat}</span>' if caveat else ""
@@ -3761,6 +4318,290 @@ def build_verdict_momentum(values):
     }
 
 
+# ---------------------------------------------------------------------------
+# Relative Strength / Rotation Context — DISPLAY ONLY.
+# Never scored, never fed into WEIGHT_MAP or any weighted verdict.
+# CoinGecko free endpoints:
+#   /api/v3/global -> BTC dominance + total market cap (TOTAL2 derived)
+#   /api/v3/coins/ethereum/market_chart?vs_currency=btc&days=180
+# BTC.D and TOTAL2 have no free historical series on these endpoints, so
+# those sparklines accumulate one point per daily run in last_known_good.json.
+# A failed fetch falls back to the last cached reading and never raises.
+# ---------------------------------------------------------------------------
+ROTATION_HISTORY_MAX = 180
+ROTATION_CACHE_CURRENT = {
+    "BTC_DOMINANCE": "BTC_DOMINANCE",
+    "ETH_BTC": "ETH_BTC",
+    "TOTAL2": "TOTAL2",
+    "TOTAL_MCAP": "TOTAL_MCAP",
+}
+
+
+def _rotation_history_append(cache, key, day, value, max_len=ROTATION_HISTORY_MAX):
+    """Append one dated point to cache[key] = {dates, values}. Same-day
+    reruns replace that day's point. Oldest points drop past max_len."""
+    if value is None:
+        return
+    day_s = day.isoformat() if hasattr(day, "isoformat") else str(day)
+    hist = cache.setdefault(key, {"dates": [], "values": []})
+    dates, values = hist.setdefault("dates", []), hist.setdefault("values", [])
+    if dates and dates[-1] == day_s:
+        values[-1] = value
+    else:
+        dates.append(day_s)
+        values.append(value)
+    if len(dates) > max_len:
+        hist["dates"] = dates[-max_len:]
+        hist["values"] = values[-max_len:]
+
+
+def _rotation_history_points(cache, key):
+    hist = cache.get(key) or {}
+    dates, values = hist.get("dates") or [], hist.get("values") or []
+    points = []
+    for d, v in zip(dates, values):
+        try:
+            points.append((d, float(v)))
+        except (TypeError, ValueError):
+            continue
+    return points
+
+
+def fetch_coingecko_global():
+    """Current BTC dominance and total crypto market cap. Returns None on failure."""
+    try:
+        payload = _get_json("https://api.coingecko.com/api/v3/global")
+        data = payload.get("data") or {}
+        btc_d = (data.get("market_cap_percentage") or {}).get("btc")
+        total = (data.get("total_market_cap") or {}).get("usd")
+        if btc_d is None or total is None:
+            print("  ! coingecko global missing btc dominance or total market cap")
+            return None
+        btc_d = float(btc_d)
+        total = float(total)
+        return {
+            "btc_dominance": btc_d,
+            "total_mcap": total,
+            "total2": total * (1.0 - btc_d / 100.0),
+        }
+    except Exception as e:
+        print(f"  ! coingecko global failed: {e}")
+        return None
+
+
+def fetch_eth_btc_history(days=180):
+    """Daily ETH/BTC closes. Returns [] on failure."""
+    url = (
+        "https://api.coingecko.com/api/v3/coins/ethereum/market_chart"
+        f"?vs_currency=btc&days={days}&interval=daily"
+    )
+    try:
+        data = _get_json(url)
+        prices = data.get("prices") or []
+        rows = []
+        for ts, px in prices:
+            if px:
+                rows.append((datetime.fromtimestamp(ts / 1000, tz=timezone.utc).date(), float(px)))
+        return rows
+    except Exception as e:
+        print(f"  ! coingecko ETH/BTC history failed: {e}")
+        return []
+
+
+def _sparkline_svg(points, color, width=320, height=72):
+    """Tiny display-only sparkline. Needs at least two points."""
+    vals = [v for _d, v in points if v is not None]
+    if len(vals) < 2:
+        return '<div class="rotation-spark-empty">Sparkline fills in as daily history accumulates.</div>'
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1.0
+    left, right, top, bottom = 4, 4, 6, 6
+    plot_w, plot_h = width - left - right, height - top - bottom
+    coords = []
+    n = len(vals)
+    for i, v in enumerate(vals):
+        x = left + (i / (n - 1)) * plot_w
+        y = top + (1 - (v - lo) / span) * plot_h
+        coords.append(f"{x:.1f},{y:.1f}")
+    last_x, last_y = coords[-1].split(",")
+    return (
+        f'<svg class="rotation-spark" viewBox="0 0 {width} {height}" width="100%" height="{height}" '
+        f'role="img" aria-label="Trend sparkline">'
+        f'<polyline fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round" '
+        f'stroke-linecap="round" points="{" ".join(coords)}"/>'
+        f'<circle cx="{last_x}" cy="{last_y}" r="3" fill="{color}"/>'
+        f"</svg>"
+    )
+
+
+def _rotation_trend_phrase(points, lookback=30):
+    if len(points) < 2:
+        return "not enough history yet for a trend"
+    latest = points[-1][1]
+    earlier = points[0][1]
+    if len(points) > lookback:
+        earlier = points[-lookback][1]
+        window = f"last {lookback} stored days"
+    else:
+        window = f"across {len(points)} stored days"
+    if earlier == 0:
+        return f"latest reading available {window}"
+    change = (latest - earlier) / abs(earlier) * 100
+    if abs(change) < 1.0:
+        direction = "little changed"
+    elif change > 0:
+        direction = "higher"
+    else:
+        direction = "lower"
+    return f"{direction} {window} ({change:+.1f}%)"
+
+
+def _fmt_usd_compact(value):
+    if value is None:
+        return "—"
+    abs_v = abs(value)
+    if abs_v >= 1e12:
+        return f"${value / 1e12:.2f}T"
+    if abs_v >= 1e9:
+        return f"${value / 1e9:.1f}B"
+    if abs_v >= 1e6:
+        return f"${value / 1e6:.1f}M"
+    return f"${value:,.0f}"
+
+
+def _rotation_reading(cache, key, live_value, formatter):
+    """Prefer the live value; otherwise a still-fresh cached reading."""
+    if live_value is not None:
+        cache_store(cache, key, live_value, data_date=run_date_utc().isoformat())
+        return live_value, "live", run_date_utc().isoformat()
+    cached, cached_date = cache_lookup(cache, key)
+    if cached is not None:
+        return cached, "stale", cached_date
+    return None, "missing", None
+
+
+def build_rotation_context_html(cache):
+    """Fetch rotation context, persist history, and render the display-only
+    panels. Never raises: a CoinGecko miss becomes a cached or unavailable
+    card, and the rest of the dashboard still builds."""
+    today = run_date_utc()
+    time.sleep(1.2)  # stay polite after the earlier CoinGecko price-history call
+    global_row = fetch_coingecko_global()
+    time.sleep(1.2)
+    eth_hist = fetch_eth_btc_history(days=180)
+
+    live_btc_d = global_row["btc_dominance"] if global_row else None
+    live_total2 = global_row["total2"] if global_row else None
+    live_total = global_row["total_mcap"] if global_row else None
+    live_eth = eth_hist[-1][1] if eth_hist else None
+
+    btc_d, btc_state, btc_date = _rotation_reading(cache, "BTC_DOMINANCE", live_btc_d, None)
+    total2, total2_state, total2_date = _rotation_reading(cache, "TOTAL2", live_total2, None)
+    total_mcap, _total_state, _total_date = _rotation_reading(cache, "TOTAL_MCAP", live_total, None)
+    eth_btc, eth_state, eth_date = _rotation_reading(cache, "ETH_BTC", live_eth, None)
+
+    if live_btc_d is not None:
+        _rotation_history_append(cache, "BTC_DOMINANCE__history", today, round(live_btc_d, 4))
+    if live_total2 is not None:
+        _rotation_history_append(cache, "TOTAL2__history", today, round(live_total2, 2))
+    if eth_hist:
+        cache["ETH_BTC__history"] = {
+            "dates": [d.isoformat() for d, _v in eth_hist][-ROTATION_HISTORY_MAX:],
+            "values": [round(v, 8) for _d, v in eth_hist][-ROTATION_HISTORY_MAX:],
+        }
+    elif live_eth is not None:
+        _rotation_history_append(cache, "ETH_BTC__history", today, live_eth)
+
+    btc_points = _rotation_history_points(cache, "BTC_DOMINANCE__history")
+    total2_points = _rotation_history_points(cache, "TOTAL2__history")
+    eth_points = _rotation_history_points(cache, "ETH_BTC__history")
+
+    def state_caption(state, date_s):
+        if state == "live":
+            return f"as of {date_s} · CoinGecko"
+        if state == "stale":
+            return f"STALE · cached {date_s}"
+        return "unavailable this run"
+
+    def card(title, value_html, state, date_s, points, color, note):
+        return f'''<article class="rotation-card">
+          <div class="rotation-kicker">{title}</div>
+          <div class="rotation-value">{value_html}</div>
+          <div class="rotation-meta">{state_caption(state, date_s)} · {_rotation_trend_phrase(points)}</div>
+          {_sparkline_svg(points, color)}
+          <p class="rotation-note">{note}</p>
+        </article>'''
+
+    btc_value = f"{btc_d:.2f}%" if isinstance(btc_d, (int, float)) else "—"
+    eth_value = f"{eth_btc:.5f}" if isinstance(eth_btc, (int, float)) else "—"
+    total2_value = _fmt_usd_compact(total2) if isinstance(total2, (int, float)) else "—"
+
+    cards = [
+        card(
+            "Bitcoin dominance (BTC.D)",
+            btc_value, btc_state, btc_date, btc_points, "#8fb4d6",
+            "Share of total crypto market cap. CoinGecko’s free global endpoint gives the current reading only, so this sparkline grows by one point per daily run.",
+        ),
+        card(
+            "ETH/BTC relative strength",
+            eth_value, eth_state, eth_date, eth_points, "#7dcea0",
+            "Ether priced in bitcoin. History comes from CoinGecko’s free ETH market chart versus BTC, last 180 days when the fetch succeeds.",
+        ),
+        card(
+            "TOTAL2 · altcoin market cap ex-BTC",
+            total2_value, total2_state, total2_date, total2_points, "#d4b483",
+            "Derived as total crypto market cap × (1 − BTC.D). This TOTAL2 figure still includes stablecoins. History accumulates daily from this derivation.",
+        ),
+    ]
+
+    note = _altseason_context_note(btc_points, eth_points, btc_d, eth_btc)
+    total_line = (
+        f"Total crypto market cap this reading: {_fmt_usd_compact(total_mcap)}."
+        if isinstance(total_mcap, (int, float)) else
+        "Total crypto market cap was unavailable this run."
+    )
+    print(f"  BTC.D={btc_value} ({btc_state}); ETH/BTC={eth_value} ({eth_state}); TOTAL2={total2_value} ({total2_state})")
+    return f'''<div class="rotation-wrap">
+      <p class="rotation-banner"><strong>Display / context only.</strong> These panels are not scored into any weighted verdict and are not buy or sell signals.</p>
+      <div class="rotation-grid">{"".join(cards)}</div>
+      <div class="rotation-context">
+        <div class="rotation-kicker">Altseason context note</div>
+        <p>{note}</p>
+        <p class="rotation-note">{total_line} Source: CoinGecko free public API. If a fetch fails, the last cached reading is shown when it is still fresh.</p>
+      </div>
+    </div>'''
+
+
+def _altseason_context_note(btc_points, eth_points, btc_d, eth_btc):
+    """Honest synthesis from BTC.D and ETH/BTC. No fabricated index."""
+    if btc_d is None and eth_btc is None:
+        return ("Rotation context is unavailable this run. No altseason label is inferred from missing data.")
+    bits = []
+    if isinstance(btc_d, (int, float)):
+        bits.append(f"Bitcoin dominance is {btc_d:.2f}%")
+    if isinstance(eth_btc, (int, float)):
+        bits.append(f"ETH/BTC is {eth_btc:.5f}")
+    lead = "; ".join(bits) + "." if bits else ""
+
+    btc_trend = _rotation_trend_phrase(btc_points)
+    eth_trend = _rotation_trend_phrase(eth_points)
+    if len(btc_points) < 8 or len(eth_points) < 8:
+        return (
+            f"{lead} BTC.D history is still short, so this note stays descriptive rather than naming an altseason. "
+            f"BTC.D trend: {btc_trend}. ETH/BTC trend: {eth_trend}. This is context, not a signal."
+        )
+
+    btc_down = btc_points[-1][1] < btc_points[-min(30, len(btc_points))][1]
+    eth_up = eth_points[-1][1] > eth_points[-min(30, len(eth_points))][1]
+    if btc_down and eth_up:
+        tone = "BTC.D is lower than a month ago while ETH/BTC is higher — a rotation away from bitcoin dominance is visible in these two series."
+    elif (not btc_down) and (not eth_up):
+        tone = "BTC.D is not lower than a month ago and ETH/BTC is not higher — these two series are not showing a broad alt rotation."
+    else:
+        tone = "BTC.D and ETH/BTC are moving in mixed directions, so the rotation picture is mixed."
+    return f"{lead} {tone} BTC.D trend: {btc_trend}. ETH/BTC trend: {eth_trend}. This is context, not a signal."
+
+
 def main():
     values = {}
     cache = load_cache()
@@ -3769,11 +4610,34 @@ def main():
     if not BG_KEY:
         print(f"! BGEOMETRICS_API_KEY not set — those {len(BG_METRICS)} rows will show CHECK.")
 
-    print(f"Fetching {len(BG_METRICS)} indicators from BGeometrics...")
+    print("Fetching Coin Metrics Community data (primary source for MVRV Z, Puell, Realized Price; keyless)...")
+    cm_scoring_inputs(values, cache)
+
+    n_bg = len([t for t in BG_METRICS if t not in CM_HIST_TOKENS or t == "MVRV_Z"])
+    print(f"Fetching {n_bg} indicators from BGeometrics (Puell and Realized Price are scored from Coin Metrics instead)...")
     for token, (slug, direction, threshold) in BG_METRICS.items():
-        val = fetch_bg_latest(slug)
+        if token in CM_HIST_TOKENS and token != "MVRV_Z":
+            print(f"  {token}: scored from Coin Metrics; BGeometrics fetch skipped (its old history array stays frozen)")
+            continue
+        val, data_date = fetch_bg_latest(slug)
+        if token == "MVRV_Z":
+            # Background cross-check ONLY: keeps feeding the BG-sourced MVRV_Z__history array, shown as a
+            # secondary caption. Never read for scoring, never mixed into the Coin Metrics arrays.
+            if val is not None:
+                cache_store(cache, token, val, data_date=data_date)
+                try:
+                    history_append(cache, token, float(val))
+                except (TypeError, ValueError):
+                    pass
+                values["MVRV_Z_BG"], values["MVRV_Z_BG_AS_OF"] = val, data_date
+            else:
+                cached_val, _cd = cache_lookup(cache, token)
+                values["MVRV_Z_BG"], values["MVRV_Z_BG_AS_OF"] = cached_val, cache_data_date(cache, token)
+            print(f"  MVRV_Z BGeometrics cross-check ({slug}): {values['MVRV_Z_BG']} (as of {values['MVRV_Z_BG_AS_OF']}); not scored")
+            continue
         if val is not None:
-            cache_store(cache, token, val)
+            cache_store(cache, token, val, data_date=data_date)
+            values[f"{token}_AS_OF"] = data_date
             try:
                 history_append(cache, token, float(val))
             except (TypeError, ValueError):
@@ -3784,6 +4648,7 @@ def main():
             cached_val, cached_date = cache_lookup(cache, token)
             if cached_val is not None:
                 values[token] = cached_val
+                values[f"{token}_AS_OF"] = cache_data_date(cache, token)
                 label, css = f"STALE ({cached_date})", "st-mid"
                 print(f"  {token}: live fetch failed, using cached value from {cached_date}")
             else:
@@ -3816,8 +4681,9 @@ def main():
             if seeded_n:
                 print(f"  Seeded rolling-history cache with {seeded_n} historical daily deviations")
             values["ACTIVE_ADDR_DEV"] = aa_deviation
+            values["ACTIVE_ADDR_DEV_AS_OF"] = str(today_date)[:10]
             if aa_deviation is not None:
-                cache_store(cache, "ACTIVE_ADDR_DEV", aa_deviation)
+                cache_store(cache, "ACTIVE_ADDR_DEV", aa_deviation, data_date=str(today_date)[:10])
                 if not seeded_n:
                     # History already existed (post-bootstrap) — normal
                     # single-value-per-day append, identical to every other
@@ -3832,6 +4698,7 @@ def main():
         cached_val, cached_date = cache_lookup(cache, "ACTIVE_ADDR_DEV")
         if cached_val is not None:
             values["ACTIVE_ADDR_DEV"] = cached_val
+            values["ACTIVE_ADDR_DEV_AS_OF"] = cache_data_date(cache, "ACTIVE_ADDR_DEV")
             values["ACTIVE_ADDR_DEV_STATUS_LABEL"] = f"STALE ({cached_date})"
             values["ACTIVE_ADDR_DEV_STATUS_CLASS"] = "st-mid"
             print(f"  ACTIVE_ADDR_DEV: live fetch failed, using cached value from {cached_date}")
@@ -3881,10 +4748,13 @@ def main():
     # output. Below the 365-day gate, the BG_METRICS loop's own fixed-0.0
     # result (status/target already set above) is left completely alone --
     # this block only overrides when the adaptive number is actually real.
-    mvrv_threshold, mvrv_n = get_adaptive_mvrv_threshold(cache)
+    mvrv_n = len(cache.get(f"{cm_hist_token('MVRV_Z')}__history", {}).get("values", []))
+    mvrv_threshold = None
+    if MVRV_ADAPTIVE_THRESHOLD_ACTIVE:
+        mvrv_threshold, mvrv_n = get_adaptive_mvrv_threshold(cache, hist_token=cm_hist_token("MVRV_Z"))
     mvrv_val = values.get("MVRV_Z")
-    if mvrv_threshold is not None and mvrv_val is not None:
-        label, css = status_pill(mvrv_val, "low", mvrv_threshold, cache=cache, token="MVRV_Z")
+    if mvrv_threshold is not None and mvrv_val is not None and not str(values.get("MVRV_Z_STATUS_LABEL", "")).startswith("STALE"):
+        label, css = status_pill(mvrv_val, "low", mvrv_threshold, cache=cache, token=cm_hist_token("MVRV_Z"))
         values["MVRV_Z_STATUS_LABEL"] = label
         values["MVRV_Z_STATUS_CLASS"] = css
         values["MVRV_Z_TARGET"] = (
@@ -3895,11 +4765,12 @@ def main():
               f"{round(mvrv_threshold, 2)} (n={mvrv_n}) -> {label}")
     else:
         values["MVRV_Z_TARGET"] = (
-            f"{target_for('MVRV_Z')} (fixed \u2014 building adaptive history, "
-            f"{mvrv_n}/{MVRV_ADAPTIVE_MIN_DAYS} days)"
+            f"{target_for('MVRV_Z')} (fixed; adaptive threshold runs in shadow only, not scored)"
+            if not MVRV_ADAPTIVE_THRESHOLD_ACTIVE else
+            f"{target_for('MVRV_Z')} (fixed \u2014 building adaptive history, {mvrv_n}/{MVRV_ADAPTIVE_MIN_DAYS} days)"
         )
-        print(f"  MVRV_Z: only {mvrv_n}/{MVRV_ADAPTIVE_MIN_DAYS} days of adaptive history "
-              f"accumulated, staying on fixed 0.0 threshold")
+        print(f"  MVRV_Z: fixed 0.0 threshold in force (MVRV_ADAPTIVE_THRESHOLD_ACTIVE={MVRV_ADAPTIVE_THRESHOLD_ACTIVE}, "
+              f"n={mvrv_n} Coin Metrics days); adaptive thresholds logged in shadow")
 
     # Supply in Loss = 100 - % Supply in Profit (BGeometrics only exposes
     # the profit side under this slug; the loss framing is the one your
@@ -3928,6 +4799,7 @@ def main():
         else:
             print("  ! circulating supply (totalbc) unavailable — SUPPLY_LOSS staying N/A")
     values["SUPPLY_LOSS"] = supply_loss_val
+    values["SUPPLY_LOSS_AS_OF"] = values.get("SUPPLY_PROFIT_AS_OF")
     if supply_profit_is_stale:
         cached_date = values["SUPPLY_PROFIT_STATUS_LABEL"].split("(")[1].rstrip(")")
         label, css = f"STALE ({cached_date})", "st-mid"
@@ -3945,6 +4817,7 @@ def main():
     sopr_is_stale = values.get("SOPR_STATUS_LABEL", "").startswith("STALE")
     asopr_est = compute_asopr_estimate(values.get("SOPR"))
     values["ASOPR_EST"] = asopr_est
+    values["ASOPR_EST_AS_OF"] = values.get("SOPR_AS_OF")
     if sopr_is_stale:
         cached_date = values["SOPR_STATUS_LABEL"].split("(")[1].rstrip(")")
         label, css = f"STALE ({cached_date})", "st-mid"
@@ -4212,7 +5085,7 @@ def main():
     values["TRANCHE_STATUS_HTML"] = build_tranche_status(values, cache, tranche_data=tranche_data)
 
     print("Checking MVRV-Z / price divergence pattern...")
-    divergence_result = detect_mvrv_price_divergence(cache, price_history_dated)
+    divergence_result = detect_mvrv_price_divergence(cache, price_history_dated, hist_token=cm_hist_token("MVRV_Z"))
     values["DIVERGENCE_CARD_HTML"] = build_divergence_card_html(divergence_result)
     print(f"  Divergence: {'available, ' + ('DETECTED' if divergence_result.get('divergence') else 'no divergence') if divergence_result['available'] else 'N/A — ' + divergence_result['reason']}")
 
@@ -4274,11 +5147,17 @@ def main():
     print("  Checking MVRV Momentum (current Z-Score vs. own trailing 365d MA, AND still falling short-term)...")
     mvrv_val_for_mom = values.get("MVRV_Z")
     label, css, mvrv_mom_ma, mvrv_mom_n, mvrv_mom_today_avg, mvrv_mom_past_avg = \
-        classify_mvrv_momentum(cache, mvrv_val_for_mom)
+        classify_mvrv_momentum(cache, mvrv_val_for_mom, hist_token=cm_hist_token("MVRV_Z"))
     if mvrv_mom_ma is not None and mvrv_val_for_mom is not None:
         values["MVRV_MOMENTUM"] = mvrv_val_for_mom
-        values["MVRV_MOMENTUM_MOM_STATUS_LABEL"] = label
-        values["MVRV_MOMENTUM_MOM_STATUS_CLASS"] = css
+        values["MVRV_MOMENTUM_AS_OF"] = values.get("MVRV_Z_AS_OF")
+        values["MVRV_MOMENTUM_SHADOW_LABEL"] = label
+        if MVRV_MOMENTUM_LIVE:
+            values["MVRV_MOMENTUM_MOM_STATUS_LABEL"] = label
+            values["MVRV_MOMENTUM_MOM_STATUS_CLASS"] = css
+        else:
+            values["MVRV_MOMENTUM_MOM_STATUS_LABEL"] = f"SHADOW, NOT SCORED (would read: {str(label).lower()})"
+            values["MVRV_MOMENTUM_MOM_STATUS_CLASS"] = "st-mid"
         trend_note = (
             f", AND falling vs. {MVRV_MOMENTUM_TREND_LOOKBACK_DAYS}d ago "
             f"({round(mvrv_mom_today_avg, 2)} vs {round(mvrv_mom_past_avg, 2)}, "
@@ -4288,16 +5167,21 @@ def main():
         )
         values["MVRV_MOMENTUM_MOM_TARGET"] = (
             f"≤ {round(mvrv_mom_ma, 2)} (own trailing {MVRV_MOMENTUM_WINDOW_DAYS}d MA, live, n={mvrv_mom_n}){trend_note}"
+            if MVRV_MOMENTUM_LIVE else
+            f"shadow, not scored: ≤ {round(mvrv_mom_ma, 2)} (own trailing {MVRV_MOMENTUM_WINDOW_DAYS}d MA, n={mvrv_mom_n}){trend_note}"
         )
-        WEIGHT_MAP_MOMENTUM["MVRV_MOMENTUM"] = 1.5  # Tier 3, same as Thermocap/NRPL's own bootstrap weight
+        if MVRV_MOMENTUM_LIVE:
+            WEIGHT_MAP_MOMENTUM["MVRV_MOMENTUM"] = 1.5  # Tier 3, same as Thermocap/NRPL's own bootstrap weight
         print(f"    MVRV Momentum: Z={mvrv_val_for_mom} vs 365d MA={round(mvrv_mom_ma, 2)} (n={mvrv_mom_n}) -> {label}")
     else:
         values["MVRV_MOMENTUM"] = mvrv_val_for_mom
+        values["MVRV_MOMENTUM_AS_OF"] = values.get("MVRV_Z_AS_OF")
         values["MVRV_MOMENTUM_MOM_STATUS_LABEL"] = "BUILDING HISTORY"
         values["MVRV_MOMENTUM_MOM_STATUS_CLASS"] = "st-mid"
         values["MVRV_MOMENTUM_MOM_TARGET"] = f"N/A — building history ({mvrv_mom_n}/{MVRV_MOMENTUM_MIN_DAYS} days)"
         print(f"    MVRV Momentum: only {mvrv_mom_n}/{MVRV_MOMENTUM_MIN_DAYS} days of history accumulated, staying N/A")
 
+    record_shadow_log(cache, values)
     print("Building Table 2 (Momentum Shift) verdict synthesis...")
     values["FULL_WEIGHTED_BREAKDOWN_ROWS_MOM"] = build_full_weighted_breakdown_momentum(values, cache)
     values["WEIGHT_PIE_SVG_MOM"] = build_weight_pie_svg_momentum(values)
@@ -4321,7 +5205,8 @@ def main():
     print("Computing Table 3 (Cycle Top) indicators...")
 
     print("  Fetching Pi Cycle Top (BGeometrics pi-cycle, genuinely new)...")
-    pi_sma111, pi_sma350x2 = fetch_pi_cycle_latest()
+    pi_sma111, pi_sma350x2, pi_data_date = fetch_pi_cycle_latest()
+    values["PI_CYCLE_TOP_AS_OF"] = pi_data_date
     if pi_sma111 is not None and pi_sma350x2 is not None and pi_sma350x2:
         pi_pct_away = round((pi_sma350x2 - pi_sma111) / pi_sma350x2 * 100, 2)
         pi_crossed = pi_sma111 >= pi_sma350x2
@@ -4360,9 +5245,10 @@ def main():
     TOP_PERCENTILE_WEIGHTS = {"MVRV_Z": 1.5, "PUELL": 1.5, "THERMOCAP": 1.0}
     for token, join_weight in TOP_PERCENTILE_WEIGHTS.items():
         fresh_val = values.get(token)
-        threshold, n_points = rolling_threshold(cache, token, percentile=100 - PERCENTILE_CUTOFF)
-        if threshold is not None and fresh_val is not None:
-            label, css = status_pill(fresh_val, "high", threshold, cache=cache, token=token)
+        threshold, n_points = rolling_threshold(cache, cm_hist_token(token), percentile=100 - PERCENTILE_CUTOFF)
+        threshold = cap_top_threshold(token, threshold)
+        if threshold is not None and fresh_val is not None and not str(values.get(f"{token}_STATUS_LABEL", "")).startswith("STALE"):
+            label, css = status_pill(fresh_val, "high", threshold, cache=cache, token=cm_hist_token(token))
             values[f"{token}_TOP_STATUS_LABEL"] = label
             values[f"{token}_TOP_STATUS_CLASS"] = css
             values[f"{token}_TOP_TARGET"] = f"≥ {round(threshold, 2)} (live, {100 - PERCENTILE_CUTOFF}th pct. of trailing {n_points}d)"
@@ -4440,9 +5326,15 @@ def main():
         _numeric_or_none(verdict_mom.get("VERDICT_PCT_MOM")),
         _numeric_or_none(verdict_top.get("VERDICT_PCT_TOP")),
         source="live",
+        data_source=CM_SOURCE_BREAK_MARKER,
     )
     values["VERDICT_TREND_HTML"] = build_verdict_trend_html(cache)
     print(f"  VERDICT_HISTORY now has {len(cache.get('VERDICT_HISTORY', []))} days of accumulated data")
+
+    print("Fetching display-only rotation context from CoinGecko (BTC.D, ETH/BTC, TOTAL2)...")
+    values["ROTATION_CONTEXT_HTML"] = build_rotation_context_html(cache)
+
+    values["DATA_AGE_BANNER"] = data_age_banner_html(values)
 
     with open("dashboard_template.html", "r", encoding="utf-8") as f:
         html = f.read()
@@ -4461,13 +5353,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-# ---------------------------------------------------------------------------
-# v20 additions: Tier-4 indicators (200-Week MA Multiplier, Funding Rate, ETF Daily Net Flow)
-# These are self-computed or free-API where possible. Full integration into WEIGHT_MAP,
-# status computation, and HTML rendering is pending exact staged logic; this restores
-# the complete pre-truncation file as the base.
-# ---------------------------------------------------------------------------
-# TODO: integrate 200W_MA (price / 200-week SMA from existing CoinGecko history),
-# FUNDING_RATE (Binance public funding endpoint), ETF_NET_FLOW (Farside or similar free source).
-# Add to WEIGHT_MAP as weight 1 (Tier 4), _ALL_TRACKED_TOKENS, descriptions, and main().
